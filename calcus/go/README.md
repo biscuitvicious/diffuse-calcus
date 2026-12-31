@@ -9,4 +9,4 @@ make
 make test
 ```
 
-Stage: **3** — AST, exponentiation, constants, and functions.
+Stage: **4** — Complex numbers.

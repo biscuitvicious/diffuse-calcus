@@ -1,10 +1,11 @@
-// calcus is a command-line arithmetic expression calculator (Stage 3).
+// calcus is a command-line arithmetic expression calculator (Stage 4).
 package main
 
 import (
 	"errors"
 	"fmt"
 	"math"
+	"math/cmplx"
 	"os"
 	"strconv"
 	"strings"
@@ -59,7 +60,7 @@ const (
 type token struct {
 	kind   tokenKind
 	col    int
-	number float64
+	number complex128
 	text   string
 }
 
@@ -158,7 +159,17 @@ func (l *lexer) scanNumber(col int) (token, error) {
 		}
 	}
 
-	raw := l.src[start:l.pos]
+	numEnd := l.pos
+	isImag := false
+	if l.pos < len(l.src) && l.src[l.pos] == 'i' {
+		if l.pos+1 < len(l.src) && isIdentPart(l.src[l.pos+1]) {
+			return token{}, errAt(l.pos+1, "invalid suffix after numeric literal")
+		}
+		isImag = true
+		l.pos++
+	}
+
+	raw := l.src[start:numEnd]
 	val, err := strconv.ParseFloat(raw, 64)
 	if err != nil {
 		if errors.Is(err, strconv.ErrRange) {
@@ -166,7 +177,11 @@ func (l *lexer) scanNumber(col int) (token, error) {
 		}
 		return token{}, errAt(col, "invalid number literal %q", raw)
 	}
-	return token{kind: tokNumber, col: col, number: val, text: raw}, nil
+	num := complex(val, 0)
+	if isImag {
+		num = complex(0, val)
+	}
+	return token{kind: tokNumber, col: col, number: num, text: l.src[start:l.pos]}, nil
 }
 
 func (l *lexer) scanIdent(col int) token {
@@ -183,7 +198,7 @@ type Expr interface {
 }
 
 type NumberExpr struct {
-	Value float64
+	Value complex128
 }
 
 type IdentExpr struct {
@@ -381,114 +396,185 @@ func (p *parser) parseCall(nameTok token) (Expr, error) {
 	return &CallExpr{Name: nameTok.text, Col: nameTok.col, Args: args}, nil
 }
 
-func realPow(base, exp float64, col int) (float64, error) {
-	if base == 0 {
-		if exp == 0 {
+func clearNegZero(z complex128) complex128 {
+	re, im := real(z), imag(z)
+	if re == 0 {
+		re = 0
+	}
+	if im == 0 {
+		im = 0
+	}
+	return complex(re, im)
+}
+
+func isZero(z complex128) bool {
+	return real(z) == 0 && imag(z) == 0
+}
+
+func isFinite(z complex128) bool {
+	return !math.IsNaN(real(z)) && !math.IsInf(real(z), 0) &&
+		!math.IsNaN(imag(z)) && !math.IsInf(imag(z), 0)
+}
+
+func requireReal(z complex128, op string, col int) (float64, error) {
+	if math.Abs(imag(z)) >= zeroSnap {
+		return 0, errAt(col, "%s requires real arguments", op)
+	}
+	return real(z), nil
+}
+
+func complexPow(base, exp complex128, col int) (complex128, error) {
+	if isZero(base) {
+		if isZero(exp) {
 			return 1, nil
 		}
-		if exp < 0 {
-			return 0, errAt(col, "0 raised to negative power is undefined")
+		if real(exp) < 0 || (real(exp) == 0 && imag(exp) != 0) {
+			return 0, errAt(col, "0 raised to negative or purely imaginary power is undefined")
 		}
 		return 0, nil
 	}
-	if base < 0 && math.Trunc(exp) != exp {
-		return 0, errAt(col, "negative base raised to non-integer exponent is not real")
-	}
-	return math.Pow(base, exp), nil
+	return cmplx.Pow(base, exp), nil
 }
 
-func lookupConstant(name string) (float64, bool) {
+func lookupConstant(name string) (complex128, bool) {
 	switch name {
 	case "pi":
-		return math.Pi, true
+		return complex(math.Pi, 0), true
 	case "e":
-		return math.E, true
+		return complex(math.E, 0), true
 	case "tau":
-		return 2 * math.Pi, true
+		return complex(2*math.Pi, 0), true
+	case "i":
+		return complex(0, 1), true
 	default:
 		return 0, false
 	}
 }
 
-func requireArity(name string, col int, args []float64, want int) error {
+func requireArity(name string, col int, args []complex128, want int) error {
 	if len(args) != want {
 		return errAt(col, "function %q expects %d argument(s), got %d", name, want, len(args))
 	}
 	return nil
 }
 
-func evalCall(name string, col int, args []float64) (float64, error) {
+func evalCall(name string, col int, args []complex128) (complex128, error) {
 	switch name {
 	case "sqrt":
 		if err := requireArity(name, col, args, 1); err != nil {
 			return 0, err
 		}
-		if args[0] < 0 {
-			return 0, errAt(col, "sqrt of negative number is not real")
-		}
-		return math.Sqrt(args[0]), nil
+		return cmplx.Sqrt(clearNegZero(args[0])), nil
 	case "abs":
 		if err := requireArity(name, col, args, 1); err != nil {
 			return 0, err
 		}
-		return math.Abs(args[0]), nil
+		return complex(cmplx.Abs(args[0]), 0), nil
+	case "conj":
+		if err := requireArity(name, col, args, 1); err != nil {
+			return 0, err
+		}
+		return cmplx.Conj(args[0]), nil
+	case "re":
+		if err := requireArity(name, col, args, 1); err != nil {
+			return 0, err
+		}
+		return complex(real(args[0]), 0), nil
+	case "im":
+		if err := requireArity(name, col, args, 1); err != nil {
+			return 0, err
+		}
+		return complex(imag(args[0]), 0), nil
+	case "arg":
+		if err := requireArity(name, col, args, 1); err != nil {
+			return 0, err
+		}
+		return complex(cmplx.Phase(clearNegZero(args[0])), 0), nil
 	case "floor":
 		if err := requireArity(name, col, args, 1); err != nil {
 			return 0, err
 		}
-		return math.Floor(args[0]), nil
+		x, err := requireReal(args[0], name, col)
+		if err != nil {
+			return 0, err
+		}
+		return complex(math.Floor(x), 0), nil
 	case "ceil":
 		if err := requireArity(name, col, args, 1); err != nil {
 			return 0, err
 		}
-		return math.Ceil(args[0]), nil
+		x, err := requireReal(args[0], name, col)
+		if err != nil {
+			return 0, err
+		}
+		return complex(math.Ceil(x), 0), nil
 	case "round":
 		if err := requireArity(name, col, args, 1); err != nil {
 			return 0, err
 		}
-		return math.Round(args[0]), nil
+		x, err := requireReal(args[0], name, col)
+		if err != nil {
+			return 0, err
+		}
+		return complex(math.Round(x), 0), nil
 	case "ln":
 		if err := requireArity(name, col, args, 1); err != nil {
 			return 0, err
 		}
-		if args[0] <= 0 {
-			return 0, errAt(col, "ln domain error: argument must be positive")
+		if isZero(args[0]) {
+			return 0, errAt(col, "ln(0) is undefined")
 		}
-		return math.Log(args[0]), nil
+		return cmplx.Log(clearNegZero(args[0])), nil
 	case "log10":
 		if err := requireArity(name, col, args, 1); err != nil {
 			return 0, err
 		}
-		if args[0] <= 0 {
-			return 0, errAt(col, "log10 domain error: argument must be positive")
+		if isZero(args[0]) {
+			return 0, errAt(col, "log10(0) is undefined")
 		}
-		return math.Log10(args[0]), nil
+		return cmplx.Log(clearNegZero(args[0])) / complex(math.Ln10, 0), nil
 	case "exp":
 		if err := requireArity(name, col, args, 1); err != nil {
 			return 0, err
 		}
-		return math.Exp(args[0]), nil
+		return cmplx.Exp(args[0]), nil
 	case "min":
 		if err := requireArity(name, col, args, 2); err != nil {
 			return 0, err
 		}
-		return math.Min(args[0], args[1]), nil
+		a, err := requireReal(args[0], name, col)
+		if err != nil {
+			return 0, err
+		}
+		b, err := requireReal(args[1], name, col)
+		if err != nil {
+			return 0, err
+		}
+		return complex(math.Min(a, b), 0), nil
 	case "max":
 		if err := requireArity(name, col, args, 2); err != nil {
 			return 0, err
 		}
-		return math.Max(args[0], args[1]), nil
+		a, err := requireReal(args[0], name, col)
+		if err != nil {
+			return 0, err
+		}
+		b, err := requireReal(args[1], name, col)
+		if err != nil {
+			return 0, err
+		}
+		return complex(math.Max(a, b), 0), nil
 	case "pow":
 		if err := requireArity(name, col, args, 2); err != nil {
 			return 0, err
 		}
-		return realPow(args[0], args[1], col)
+		return complexPow(args[0], args[1], col)
 	default:
 		return 0, errAt(col, "unknown function %q", name)
 	}
 }
 
-func evalExpr(node Expr) (float64, error) {
+func evalExpr(node Expr) (complex128, error) {
 	switch e := node.(type) {
 	case *NumberExpr:
 		return e.Value, nil
@@ -503,7 +589,7 @@ func evalExpr(node Expr) (float64, error) {
 			return 0, err
 		}
 		if e.Op == tokMinus {
-			return -v, nil
+			return clearNegZero(-v), nil
 		}
 		return v, nil
 	case *BinaryExpr:
@@ -523,22 +609,30 @@ func evalExpr(node Expr) (float64, error) {
 		case tokStar:
 			return left * right, nil
 		case tokSlash:
-			if right == 0 {
+			if isZero(right) {
 				return 0, errAt(e.Col, "division by zero")
 			}
 			return left / right, nil
 		case tokPercent:
-			if right == 0 {
+			a, err := requireReal(left, "%", e.Col)
+			if err != nil {
+				return 0, err
+			}
+			b, err := requireReal(right, "%", e.Col)
+			if err != nil {
+				return 0, err
+			}
+			if b == 0 {
 				return 0, errAt(e.Col, "modulo by zero")
 			}
-			return math.Mod(left, right), nil
+			return complex(math.Mod(a, b), 0), nil
 		case tokCaret:
-			return realPow(left, right, e.Col)
+			return complexPow(left, right, e.Col)
 		default:
 			return 0, errAt(e.Col, "unexpected operator")
 		}
 	case *CallExpr:
-		args := make([]float64, len(e.Args))
+		args := make([]complex128, len(e.Args))
 		for i, a := range e.Args {
 			v, err := evalExpr(a)
 			if err != nil {
@@ -552,7 +646,7 @@ func evalExpr(node Expr) (float64, error) {
 	}
 }
 
-func evaluate(expr string) (float64, error) {
+func evaluate(expr string) (complex128, error) {
 	p, err := newParser(expr)
 	if err != nil {
 		return 0, err
@@ -568,7 +662,7 @@ func evaluate(expr string) (float64, error) {
 	if err != nil {
 		return 0, err
 	}
-	if math.IsNaN(val) || math.IsInf(val, 0) {
+	if !isFinite(val) {
 		return 0, errRuntime("result is not finite")
 	}
 	return val, nil
@@ -620,6 +714,34 @@ func formatReal(x float64, precision int) string {
 	return mant + "e" + sign + exp
 }
 
+func formatComplex(z complex128, precision int) string {
+	re := snapZero(real(z))
+	im := snapZero(imag(z))
+	if im == 0 {
+		return formatReal(re, precision)
+	}
+	if re == 0 {
+		if math.Abs(im-1) < zeroSnap {
+			return "i"
+		}
+		if math.Abs(im+1) < zeroSnap {
+			return "-i"
+		}
+		return formatReal(im, precision) + "i"
+	}
+	sign := "+"
+	absIm := im
+	if im < 0 {
+		sign = "-"
+		absIm = -im
+	}
+	mag := "i"
+	if math.Abs(absIm-1) >= zeroSnap {
+		mag = formatReal(absIm, precision) + "i"
+	}
+	return fmt.Sprintf("%s %s %s", formatReal(re, precision), sign, mag)
+}
+
 func isDigit(b byte) bool {
 	return b >= '0' && b <= '9'
 }
@@ -664,7 +786,7 @@ func run(args []string) (string, int, string) {
 	if err != nil {
 		return "", 1, err.Error() + "\n"
 	}
-	return formatReal(val, defaultPrecision) + "\n", 0, ""
+	return formatComplex(val, defaultPrecision) + "\n", 0, ""
 }
 
 func main() {
