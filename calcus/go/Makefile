@@ -17,7 +17,7 @@ unit:
 	$(GO) test -race -cover ./...
 
 acceptance: $(BIN)
-	python3 ../harness/run_acceptance.py --stage 2 -- ./$(BIN)
+	python3 ../harness/run_acceptance.py --stage 3 -- ./$(BIN)
 
 test: vet unit acceptance
 

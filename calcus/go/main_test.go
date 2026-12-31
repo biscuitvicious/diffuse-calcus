@@ -29,6 +29,22 @@ func TestEvaluateErrorsAndSpans(t *testing.T) {
 		{"5 % 0", "modulo by zero"},
 		{"()", "error[col 2]:"},
 		{"-(@)", "error[col 3]:"},
+		{"foo", "unknown identifier"},
+		{"foo(1)", "unknown function"},
+		{"sqrt()", "expects 1 argument"},
+		{"sqrt(-1)", "negative number"},
+		{"ln(0)", "positive"},
+		{"ln(-2)", "positive"},
+		{"log10(0)", "positive"},
+		{"log10(-1)", "positive"},
+		{"min(1)", "expects 2 argument"},
+		{"max(1, 2, 3)", "expects 2 argument"},
+		{"pow(2)", "expects 2 argument"},
+		{"0 ^ -1", "negative power"},
+		{"(-2) ^ 0.5", "non-integer exponent"},
+		{"min(1, 2", "expected ')'"},
+		{"abs(@)", "error[col 5]:"},
+		{"2 ^ @", "error[col 5]:"},
 	}
 	for _, tc := range cases {
 		_, err := evaluate(tc.expr)
@@ -42,8 +58,15 @@ func TestEvaluateErrorsAndSpans(t *testing.T) {
 	}
 }
 
-func TestEvaluateModuloAndPrecedence(t *testing.T) {
-	val, err := evaluate("-7.5 % 2")
+func TestEvaluatePowerAndConstants(t *testing.T) {
+	val, err := evaluate("0 ^ 3 + pow(-2, 3) + pi - pi")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if math.Abs(val-(-8)) > 1e-12 {
+		t.Fatalf("got %v, want -8", val)
+	}
+	val, err = evaluate("-7.5 % 2")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

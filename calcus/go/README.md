@@ -9,4 +9,4 @@ make
 make test
 ```
 
-Stage: **2** — Precedence, parentheses, and span diagnostics.
+Stage: **3** — AST, exponentiation, constants, and functions.
