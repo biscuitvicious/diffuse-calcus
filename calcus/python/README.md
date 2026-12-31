@@ -8,6 +8,6 @@ Standard-library Python 3 implementation of `calcus` following `../SPEC.md`.
 make test
 ```
 
-Stage: **3** — Explicit AST, right-associative exponentiation (`^`),
-constants (`pi`, `e`, `tau`), and real math functions with domain and arity
-validation.
+Stage: **4** — Full `Complex` value model, imaginary literals, principal-branch
+complex elementary functions (`sqrt`, `abs`, `exp`, `ln`, `log10`, `^`),
+`conj`/`re`/`im`/`arg`, and canonical complex formatting.
