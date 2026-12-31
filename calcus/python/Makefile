@@ -6,13 +6,13 @@ SCRIPT := ./calcus.py
 all: lint
 
 lint:
-	$(PYTHON) -W error -m py_compile calcus.py test_calcus.py
+	$(PYTHON) -W error -m py_compile calcus.py calcus/*.py tests/*.py
 
 unit:
-	$(PYTHON) -W error -m unittest discover -s . -p 'test_*.py' -v
+	$(PYTHON) -W error -m unittest discover -s tests -p 'test_*.py' -v
 
 acceptance:
-	$(PYTHON) ../harness/run_acceptance.py --stage 4 -- $(SCRIPT)
+	$(PYTHON) ../harness/run_acceptance.py --stage 5 -- $(SCRIPT)
 
 test: lint unit acceptance
 
