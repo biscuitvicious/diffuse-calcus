@@ -1,0 +1,23 @@
+# Compiled artifacts and build directories
+build/
+target/
+dist/
+zig-out/
+.zig-cache/
+*.o
+*.obj
+*.out
+*.exe
+*.class
+*.jar
+
+# JavaScript / TypeScript
+node_modules/
+
+# Python
+__pycache__/
+.pytest_cache/
+*.pyc
+
+# OS / editor artifacts
+.DS_Store

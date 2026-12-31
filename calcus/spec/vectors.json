@@ -1,0 +1,433 @@
+{
+  "schema_version": 1,
+  "vectors": [
+    {
+      "id": "s1_integer_add",
+      "stage": 1,
+      "args": ["1 + 2"],
+      "expected_exit": 0,
+      "expected_stdout": "3"
+    },
+    {
+      "id": "s1_integer_sub",
+      "stage": 1,
+      "args": ["10 - 3"],
+      "expected_exit": 0,
+      "expected_stdout": "7"
+    },
+    {
+      "id": "s1_left_assoc_chain",
+      "stage": 1,
+      "args": ["10 - 3 - 2 + 4"],
+      "expected_exit": 0,
+      "expected_stdout": "9"
+    },
+    {
+      "id": "s1_decimal_and_leading_dot",
+      "stage": 1,
+      "args": [".5 + 1.25 - 0.75"],
+      "expected_exit": 0,
+      "expected_stdout": "1"
+    },
+    {
+      "id": "s1_scientific_literal",
+      "stage": 1,
+      "args": ["1e3 + 2.5e2"],
+      "expected_exit": 0,
+      "expected_stdout": "1250"
+    },
+    {
+      "id": "s1_unary_minus_and_plus",
+      "stage": 1,
+      "args": ["--", "-5 + +8 - -2"],
+      "expected_exit": 0,
+      "expected_stdout": "5"
+    },
+    {
+      "id": "s1_multi_arg_join",
+      "stage": 1,
+      "args": ["4", "+", "6"],
+      "expected_exit": 0,
+      "expected_stdout": "10"
+    },
+    {
+      "id": "s1_negative_zero_snap",
+      "stage": 1,
+      "args": ["--", "-0"],
+      "expected_exit": 0,
+      "expected_stdout": "0"
+    },
+    {
+      "id": "s1_missing_arg_error",
+      "stage": 1,
+      "args": [],
+      "expected_exit": 2
+    },
+    {
+      "id": "s1_invalid_char_error",
+      "stage": 1,
+      "args": ["1 + @"],
+      "expected_exit": 1
+    },
+    {
+      "id": "s1_trailing_operator_error",
+      "stage": 1,
+      "args": ["1 +"],
+      "expected_exit": 1
+    },
+    {
+      "id": "s2_mul_precedence",
+      "stage": 2,
+      "args": ["2 + 3 * 4"],
+      "expected_exit": 0,
+      "expected_stdout": "14"
+    },
+    {
+      "id": "s2_parentheses_override",
+      "stage": 2,
+      "args": ["(2 + 3) * 4"],
+      "expected_exit": 0,
+      "expected_stdout": "20"
+    },
+    {
+      "id": "s2_nested_parens_div",
+      "stage": 2,
+      "args": ["((10 + 5) / (6 - 3)) * 2"],
+      "expected_exit": 0,
+      "expected_stdout": "10"
+    },
+    {
+      "id": "s2_float_division",
+      "stage": 2,
+      "args": ["7 / 2"],
+      "expected_exit": 0,
+      "expected_stdout": "3.5"
+    },
+    {
+      "id": "s2_modulo",
+      "stage": 2,
+      "args": ["10 % 3"],
+      "expected_exit": 0,
+      "expected_stdout": "1"
+    },
+    {
+      "id": "s2_div_by_zero",
+      "stage": 2,
+      "args": ["5 / 0"],
+      "expected_exit": 1,
+      "expected_stderr_contains": "zero"
+    },
+    {
+      "id": "s2_mod_by_zero",
+      "stage": 2,
+      "args": ["5 % 0"],
+      "expected_exit": 1,
+      "expected_stderr_contains": "zero"
+    },
+    {
+      "id": "s2_unmatched_paren_span",
+      "stage": 2,
+      "args": ["(1 + 2"],
+      "expected_exit": 1,
+      "expected_stderr_contains": "col"
+    },
+    {
+      "id": "s2_unexpected_token_span",
+      "stage": 2,
+      "args": ["1 + * 2"],
+      "expected_exit": 1,
+      "expected_stderr_contains": "col 5"
+    },
+    {
+      "id": "s3_power_right_assoc",
+      "stage": 3,
+      "args": ["2 ^ 3 ^ 2"],
+      "expected_exit": 0,
+      "expected_stdout": "512"
+    },
+    {
+      "id": "s3_unary_below_power",
+      "stage": 3,
+      "args": ["--", "-2 ^ 2"],
+      "expected_exit": 0,
+      "expected_stdout": "-4"
+    },
+    {
+      "id": "s3_paren_neg_power",
+      "stage": 3,
+      "args": ["(-2) ^ 2"],
+      "expected_exit": 0,
+      "expected_stdout": "4"
+    },
+    {
+      "id": "s3_zero_pow_zero",
+      "stage": 3,
+      "args": ["0 ^ 0"],
+      "expected_exit": 0,
+      "expected_stdout": "1"
+    },
+    {
+      "id": "s3_constants_pi",
+      "stage": 3,
+      "args": ["pi"],
+      "expected_exit": 0,
+      "expected_stdout": "3.141592654"
+    },
+    {
+      "id": "s3_constants_tau_div_pi",
+      "stage": 3,
+      "args": ["tau / pi"],
+      "expected_exit": 0,
+      "expected_stdout": "2"
+    },
+    {
+      "id": "s3_constants_e_ln",
+      "stage": 3,
+      "args": ["ln(e ^ 3)"],
+      "expected_exit": 0,
+      "expected_stdout": "3"
+    },
+    {
+      "id": "s3_funcs_basic",
+      "stage": 3,
+      "args": ["sqrt(9) + abs(-4) + floor(2.9) + ceil(2.1) + round(2.5)"],
+      "expected_exit": 0,
+      "expected_stdout": "15"
+    },
+    {
+      "id": "s3_func_round_negative",
+      "stage": 3,
+      "args": ["round(-2.5)"],
+      "expected_exit": 0,
+      "expected_stdout": "-3"
+    },
+    {
+      "id": "s3_func_log10_exp",
+      "stage": 3,
+      "args": ["log10(1000) + ln(exp(2))"],
+      "expected_exit": 0,
+      "expected_stdout": "5"
+    },
+    {
+      "id": "s3_func_multi_arg",
+      "stage": 3,
+      "args": ["min(3, 7) + max(3, 7) + pow(2, 4)"],
+      "expected_exit": 0,
+      "expected_stdout": "26"
+    },
+    {
+      "id": "s3_sqrt_negative_real_only_error",
+      "stage": 3,
+      "max_stage": 3,
+      "args": ["sqrt(-1)"],
+      "expected_exit": 1
+    },
+    {
+      "id": "s3_ln_zero_error",
+      "stage": 3,
+      "args": ["ln(0)"],
+      "expected_exit": 1
+    },
+    {
+      "id": "s3_arity_error",
+      "stage": 3,
+      "args": ["min(1)"],
+      "expected_exit": 1
+    },
+    {
+      "id": "s3_unknown_ident_error",
+      "stage": 3,
+      "args": ["unknown_fn(1)"],
+      "expected_exit": 1
+    },
+    {
+      "id": "s3_sci_format_large",
+      "stage": 3,
+      "args": ["10 ^ 12"],
+      "expected_exit": 0,
+      "expected_stdout": "1e12"
+    },
+    {
+      "id": "s3_sci_format_small",
+      "stage": 3,
+      "args": ["2.5 * 10 ^ -7"],
+      "expected_exit": 0,
+      "expected_stdout": "2.5e-7"
+    },
+    {
+      "id": "s4_imag_unit",
+      "stage": 4,
+      "args": ["i * i"],
+      "expected_exit": 0,
+      "expected_stdout": "-1"
+    },
+    {
+      "id": "s4_complex_format_mixed",
+      "stage": 4,
+      "args": ["(1 + 2i) * (3 - 4i)"],
+      "expected_exit": 0,
+      "expected_stdout": "11 + 2i"
+    },
+    {
+      "id": "s4_complex_format_unit_imag",
+      "stage": 4,
+      "args": ["1 - i"],
+      "expected_exit": 0,
+      "expected_stdout": "1 - i"
+    },
+    {
+      "id": "s4_complex_sqrt_neg",
+      "stage": 4,
+      "args": ["sqrt(-1)"],
+      "expected_exit": 0,
+      "expected_stdout": "i"
+    },
+    {
+      "id": "s4_complex_neg_imag",
+      "stage": 4,
+      "args": ["i ^ 3"],
+      "expected_exit": 0,
+      "expected_stdout": "-i"
+    },
+    {
+      "id": "s4_euler_identity",
+      "stage": 4,
+      "args": ["e ^ (i * pi) + 1"],
+      "expected_exit": 0,
+      "expected_stdout": "0"
+    },
+    {
+      "id": "s4_complex_conj_re_im",
+      "stage": 4,
+      "args": ["re(conj(3 + 4i)) + im(conj(3 + 4i))"],
+      "expected_exit": 0,
+      "expected_stdout": "-1"
+    },
+    {
+      "id": "s4_complex_abs_modulus",
+      "stage": 4,
+      "args": ["abs(3 + 4i)"],
+      "expected_exit": 0,
+      "expected_stdout": "5"
+    },
+    {
+      "id": "s4_complex_arg",
+      "stage": 4,
+      "args": ["arg(-1)"],
+      "expected_exit": 0,
+      "expected_stdout": "3.141592654"
+    },
+    {
+      "id": "s4_complex_ln_neg",
+      "stage": 4,
+      "args": ["ln(-1)"],
+      "expected_exit": 0,
+      "expected_stdout": "3.141592654i"
+    },
+    {
+      "id": "s4_real_only_mod_error",
+      "stage": 4,
+      "args": ["(1 + i) % 2"],
+      "expected_exit": 1
+    },
+    {
+      "id": "s4_real_only_floor_error",
+      "stage": 4,
+      "args": ["floor(i)"],
+      "expected_exit": 1
+    },
+    {
+      "id": "s5_sin_pi_snaps_zero",
+      "stage": 5,
+      "args": ["sin(pi)"],
+      "expected_exit": 0,
+      "expected_stdout": "0"
+    },
+    {
+      "id": "s5_cos_pi",
+      "stage": 5,
+      "args": ["cos(pi)"],
+      "expected_exit": 0,
+      "expected_stdout": "-1"
+    },
+    {
+      "id": "s5_tan_pi_over_4",
+      "stage": 5,
+      "args": ["tan(pi / 4)"],
+      "expected_exit": 0,
+      "expected_stdout": "1"
+    },
+    {
+      "id": "s5_trig_deg_sin",
+      "stage": 5,
+      "args": ["--deg", "sin(30)"],
+      "expected_exit": 0,
+      "expected_stdout": "0.5"
+    },
+    {
+      "id": "s5_trig_deg_asin",
+      "stage": 5,
+      "args": ["--deg", "asin(0.5)"],
+      "expected_exit": 0,
+      "expected_stdout": "30"
+    },
+    {
+      "id": "s5_atan2_deg",
+      "stage": 5,
+      "args": ["--deg", "atan2(1, 1)"],
+      "expected_exit": 0,
+      "expected_stdout": "45"
+    },
+    {
+      "id": "s5_hyperbolic_identity",
+      "stage": 5,
+      "args": ["cosh(1)^2 - sinh(1)^2"],
+      "expected_exit": 0,
+      "expected_stdout": "1"
+    },
+    {
+      "id": "s5_precision_flag",
+      "stage": 5,
+      "args": ["--precision", "4", "pi"],
+      "expected_exit": 0,
+      "expected_stdout": "3.1416"
+    },
+    {
+      "id": "s5_precision_out_of_range",
+      "stage": 5,
+      "args": ["--precision", "16", "1"],
+      "expected_exit": 2
+    },
+    {
+      "id": "s5_json_output_complex",
+      "stage": 5,
+      "args": ["--json", "3 + 4i"],
+      "expected_exit": 0,
+      "expected_stdout": "{\"expr\":\"3 + 4i\",\"real\":3,\"imag\":4,\"formatted\":\"3 + 4i\"}"
+    },
+    {
+      "id": "s5_atan2_complex_error",
+      "stage": 5,
+      "args": ["atan2(i, 1)"],
+      "expected_exit": 1
+    },
+    {
+      "id": "s5_help_flag",
+      "stage": 5,
+      "args": ["--help"],
+      "expected_exit": 0
+    },
+    {
+      "id": "s5_version_flag",
+      "stage": 5,
+      "args": ["--version"],
+      "expected_exit": 0
+    },
+    {
+      "id": "s5_unknown_flag_error",
+      "stage": 5,
+      "args": ["--bogus", "1"],
+      "expected_exit": 2
+    }
+  ]
+}

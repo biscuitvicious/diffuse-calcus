@@ -1,0 +1,64 @@
+schema_version: 1
+project: calcus
+description: >
+  Incremental multi-language CLI calculator specification used to produce
+  verified, refactor-heavy git commit histories for diffuse golden corpora.
+
+formatting:
+  zero_snap_epsilon: 1.0e-12
+  fixed_min_abs: 1.0e-6
+  fixed_max_abs: 1.0e12
+  default_precision: 9
+  min_precision: 0
+  max_precision: 15
+
+stages:
+  - id: 1
+    slug: add-sub
+    title: Baseline addition and subtraction
+    refactor_focus: Initial single-file lexer, parser, evaluator, and CLI
+  - id: 2
+    slug: precedence-spans
+    title: Precedence, parentheses, and span-bearing errors
+    refactor_focus: Recursive-descent precedence layers and 1-based byte-column diagnostics
+  - id: 3
+    slug: pow-const-funcs
+    title: Exponentiation, constants, and functions
+    refactor_focus: AST or evaluation environment with symbol table and arity/domain checks
+  - id: 4
+    slug: complex
+    title: Complex numbers
+    refactor_focus: Pervasive refactor from scalar real to Complex value across engine and formatter
+  - id: 5
+    slug: trig-cli-modules
+    title: Trigonometry, CLI flags, and module split
+    refactor_focus: Module decomposition, function dispatch table, --deg/--precision/--json flags
+
+languages:
+  - id: c
+    status: planned
+    toolchain: gcc
+  - id: cpp
+    status: planned
+    toolchain: g++
+  - id: java
+    status: planned
+    toolchain: javac
+  - id: rust
+    status: planned
+    toolchain: rustc
+  - id: go
+    status: planned
+    toolchain: go
+  - id: python
+    status: planned
+    toolchain: python3
+  - id: typescript
+    status: planned
+    toolchain: tsc
+  - id: shell
+    status: planned
+    toolchain: bash
+  - id: zig
+    status: planned
+    toolchain: zig
