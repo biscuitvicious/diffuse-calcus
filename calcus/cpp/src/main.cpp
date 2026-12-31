@@ -44,13 +44,13 @@ int main(int argc, char* argv[]) {
 
     const auto eval_res = calcus::evaluate(expr);
     if (!eval_res.is_ok()) {
-        std::cerr << "error: " << eval_res.error().message << '\n';
+        std::cerr << calcus::format_diagnostic(eval_res.error()) << '\n';
         return 1;
     }
 
     const auto fmt_res = calcus::format_real(eval_res.value());
     if (!fmt_res.is_ok()) {
-        std::cerr << "error: " << fmt_res.error().message << '\n';
+        std::cerr << calcus::format_diagnostic(fmt_res.error()) << '\n';
         return 1;
     }
 

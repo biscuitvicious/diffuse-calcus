@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -14,14 +16,16 @@ inline constexpr int kDefaultPrecision = 9;
 
 struct Diagnostic {
     std::string message;
+    std::optional<std::size_t> col;
 };
 
 template <typename T>
 class Result {
 public:
     static Result ok(T value) { return Result(std::move(value)); }
-    static Result err(std::string message) {
-        return Result(Diagnostic{std::move(message)});
+    static Result err(std::string message,
+                      std::optional<std::size_t> col = std::nullopt) {
+        return Result(Diagnostic{std::move(message), col});
     }
 
     [[nodiscard]] bool is_ok() const noexcept {
@@ -41,6 +45,7 @@ private:
     std::variant<T, Diagnostic> data_;
 };
 
+[[nodiscard]] std::string format_diagnostic(const Diagnostic& diag);
 [[nodiscard]] Result<double> evaluate(std::string_view expr);
 [[nodiscard]] Result<std::string> format_real(
     double value, int precision = kDefaultPrecision);

@@ -70,7 +70,34 @@ void test_eval_edges() {
     expect(!bad_char.is_ok(), "unexpected char must error");
 
     const auto bad_rhs = calcus::evaluate("1 + *");
-    expect(!bad_rhs.is_ok(), "invalid rhs token must error");
+    expect(!bad_rhs.is_ok() && bad_rhs.error().col == 5,
+           "invalid rhs token reports column 5");
+
+    const auto bad_paren = calcus::evaluate("(1 + 2");
+    expect(!bad_paren.is_ok() && bad_paren.error().col == 7,
+           "missing closing paren reports column 7");
+
+    const auto trailing = calcus::evaluate("1 + 2 )");
+    expect(!trailing.is_ok() && trailing.error().col == 7,
+           "unexpected trailing ')' reports column 7");
+
+    const auto mod_zero = calcus::evaluate("5 % 0");
+    expect(!mod_zero.is_ok() && mod_zero.error().col == 3,
+           "modulo by zero reports operator column");
+
+    const auto mod_val = calcus::evaluate("-7.5 % 2");
+    expect(mod_val.is_ok() && std::fabs(mod_val.value() - (-1.5)) < 1e-12,
+           "negative floating-point remainder matches fmod");
+
+    const auto div_overflow = calcus::evaluate("1e308 / 1e-10");
+    expect(!div_overflow.is_ok(), "overflow division must error");
+
+    const auto diag_no_col = calcus::format_diagnostic(
+        calcus::Diagnostic{"boom", std::nullopt});
+    expect(diag_no_col == "error: boom", "diagnostic without column");
+    const auto diag_col = calcus::format_diagnostic(
+        calcus::Diagnostic{"boom", 4});
+    expect(diag_col == "error[col 4]: boom", "diagnostic with column");
 
     const auto sci = calcus::evaluate("1e2 + 2.5e-1 - .5");
     expect(sci.is_ok() && std::fabs(sci.value() - 99.75) < 1e-12,

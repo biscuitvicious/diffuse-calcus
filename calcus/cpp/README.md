@@ -9,5 +9,5 @@ make
 make test
 ```
 
-Stage: **1** — Baseline single-file lexer, flat additive/unary evaluator,
-canonical real formatting, and CLI.
+Stage: **2** — Recursive-descent precedence layers (`+`, `-`, `*`, `/`, `%`,
+parentheses) with 1-based byte-column diagnostics.

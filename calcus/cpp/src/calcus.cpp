@@ -13,10 +13,16 @@ enum class TokenKind {
     Number,
     Plus,
     Minus,
+    Star,
+    Slash,
+    Percent,
+    LParen,
+    RParen,
 };
 
 struct Token {
     TokenKind kind = TokenKind::Eof;
+    std::size_t col = 1;
     double number = 0.0;
 };
 
@@ -32,96 +38,247 @@ struct Token {
     return ch >= '0' && ch <= '9';
 }
 
-[[nodiscard]] Result<Token> scan_number(std::string_view input,
-                                        std::size_t& pos) {
-    const std::size_t start = pos;
-    bool saw_digit = false;
-    while (pos < input.size() && is_ascii_digit(input[pos])) {
-        saw_digit = true;
-        ++pos;
+class Lexer {
+public:
+    explicit Lexer(std::string_view input) : input_(input) {}
+
+    [[nodiscard]] Result<Token> next() {
+        while (pos_ < input_.size() && is_ascii_space(input_[pos_])) {
+            ++pos_;
+        }
+        const std::size_t col = pos_ + 1;
+        if (pos_ >= input_.size()) {
+            return Result<Token>::ok(Token{TokenKind::Eof, col, 0.0});
+        }
+
+        const char ch = input_[pos_];
+        switch (ch) {
+            case '+':
+                ++pos_;
+                return Result<Token>::ok(Token{TokenKind::Plus, col, 0.0});
+            case '-':
+                ++pos_;
+                return Result<Token>::ok(Token{TokenKind::Minus, col, 0.0});
+            case '*':
+                ++pos_;
+                return Result<Token>::ok(Token{TokenKind::Star, col, 0.0});
+            case '/':
+                ++pos_;
+                return Result<Token>::ok(Token{TokenKind::Slash, col, 0.0});
+            case '%':
+                ++pos_;
+                return Result<Token>::ok(Token{TokenKind::Percent, col, 0.0});
+            case '(':
+                ++pos_;
+                return Result<Token>::ok(Token{TokenKind::LParen, col, 0.0});
+            case ')':
+                ++pos_;
+                return Result<Token>::ok(Token{TokenKind::RParen, col, 0.0});
+            default:
+                break;
+        }
+
+        if (is_ascii_digit(ch) || ch == '.') {
+            return scan_number(col);
+        }
+        return Result<Token>::err(
+            std::string("unexpected character '") + ch + "'", col);
     }
-    if (pos < input.size() && input[pos] == '.') {
-        ++pos;
-        while (pos < input.size() && is_ascii_digit(input[pos])) {
+
+private:
+    [[nodiscard]] Result<Token> scan_number(std::size_t col) {
+        const std::size_t start = pos_;
+        bool saw_digit = false;
+        while (pos_ < input_.size() && is_ascii_digit(input_[pos_])) {
             saw_digit = true;
-            ++pos;
+            ++pos_;
         }
-    }
-    if (!saw_digit) {
-        return Result<Token>::err("invalid numeric literal");
-    }
-    if (pos < input.size() && (input[pos] == 'e' || input[pos] == 'E')) {
-        ++pos;
-        if (pos < input.size() && (input[pos] == '+' || input[pos] == '-')) {
-            ++pos;
+        if (pos_ < input_.size() && input_[pos_] == '.') {
+            ++pos_;
+            while (pos_ < input_.size() && is_ascii_digit(input_[pos_])) {
+                saw_digit = true;
+                ++pos_;
+            }
         }
-        bool saw_exp_digit = false;
-        while (pos < input.size() && is_ascii_digit(input[pos])) {
-            saw_exp_digit = true;
-            ++pos;
+        if (!saw_digit) {
+            return Result<Token>::err("invalid numeric literal", col);
         }
-        if (!saw_exp_digit) {
-            return Result<Token>::err("expected exponent digits");
+        if (pos_ < input_.size() &&
+            (input_[pos_] == 'e' || input_[pos_] == 'E')) {
+            const std::size_t exp_col = pos_ + 1;
+            ++pos_;
+            if (pos_ < input_.size() &&
+                (input_[pos_] == '+' || input_[pos_] == '-')) {
+                ++pos_;
+            }
+            bool saw_exp_digit = false;
+            while (pos_ < input_.size() && is_ascii_digit(input_[pos_])) {
+                saw_exp_digit = true;
+                ++pos_;
+            }
+            if (!saw_exp_digit) {
+                return Result<Token>::err("expected exponent digits", exp_col);
+            }
         }
+
+        const std::string raw(input_.substr(start, pos_ - start));
+        char* end_ptr = nullptr;
+        const double value = std::strtod(raw.c_str(), &end_ptr);
+        if (end_ptr != raw.c_str() + raw.size() || !std::isfinite(value)) {
+            return Result<Token>::err("numeric literal out of range", col);
+        }
+        return Result<Token>::ok(Token{TokenKind::Number, col, value});
     }
 
-    const std::string raw(input.substr(start, pos - start));
-    char* end_ptr = nullptr;
-    const double value = std::strtod(raw.c_str(), &end_ptr);
-    if (end_ptr != raw.c_str() + raw.size() || !std::isfinite(value)) {
-        return Result<Token>::err("numeric literal out of range");
-    }
-    return Result<Token>::ok(Token{TokenKind::Number, value});
-}
+    std::string_view input_;
+    std::size_t pos_ = 0;
+};
 
-[[nodiscard]] Result<Token> next_token(std::string_view input,
-                                       std::size_t& pos) {
-    while (pos < input.size() && is_ascii_space(input[pos])) {
-        ++pos;
-    }
-    if (pos >= input.size()) {
-        return Result<Token>::ok(Token{TokenKind::Eof, 0.0});
-    }
-    const char ch = input[pos];
-    if (ch == '+') {
-        ++pos;
-        return Result<Token>::ok(Token{TokenKind::Plus, 0.0});
-    }
-    if (ch == '-') {
-        ++pos;
-        return Result<Token>::ok(Token{TokenKind::Minus, 0.0});
-    }
-    if (is_ascii_digit(ch) || ch == '.') {
-        return scan_number(input, pos);
-    }
-    return Result<Token>::err(std::string("unexpected character '") + ch + "'");
-}
+class Parser {
+public:
+    explicit Parser(std::string_view input) : lexer_(input) {}
 
-[[nodiscard]] Result<double> parse_signed_number(std::string_view input,
-                                                 std::size_t& pos,
-                                                 Token& current) {
-    double sign = 1.0;
-    while (current.kind == TokenKind::Plus || current.kind == TokenKind::Minus) {
-        if (current.kind == TokenKind::Minus) {
-            sign = -sign;
+    [[nodiscard]] Result<double> parse() {
+        auto err = advance();
+        if (err.has_value()) {
+            return Result<double>::err(err->message, err->col);
         }
-        auto next = next_token(input, pos);
+        if (current_.kind == TokenKind::Eof) {
+            return Result<double>::err("empty expression", current_.col);
+        }
+        auto value = parse_expr();
+        if (!value.is_ok()) {
+            return value;
+        }
+        if (current_.kind != TokenKind::Eof) {
+            return Result<double>::err("unexpected trailing token",
+                                       current_.col);
+        }
+        if (!std::isfinite(value.value())) {
+            return Result<double>::err("non-finite result");
+        }
+        return Result<double>::ok(snap_zero(value.value()));
+    }
+
+private:
+    std::optional<Diagnostic> advance() {
+        auto next = lexer_.next();
         if (!next.is_ok()) {
-            return Result<double>::err(next.error().message);
+            return next.error();
         }
-        current = next.value();
+        current_ = next.value();
+        return std::nullopt;
     }
-    if (current.kind != TokenKind::Number) {
-        return Result<double>::err("expected number");
+
+    [[nodiscard]] Result<double> parse_expr() {
+        auto lhs = parse_term();
+        if (!lhs.is_ok()) {
+            return lhs;
+        }
+        double acc = lhs.value();
+        while (current_.kind == TokenKind::Plus ||
+               current_.kind == TokenKind::Minus) {
+            const Token op = current_;
+            if (auto err = advance()) {
+                return Result<double>::err(err->message, err->col);
+            }
+            auto rhs = parse_term();
+            if (!rhs.is_ok()) {
+                return rhs;
+            }
+            acc = (op.kind == TokenKind::Plus) ? (acc + rhs.value())
+                                               : (acc - rhs.value());
+            if (!std::isfinite(acc)) {
+                return Result<double>::err("non-finite result", op.col);
+            }
+        }
+        return Result<double>::ok(acc);
     }
-    const double value = sign * current.number;
-    auto next = next_token(input, pos);
-    if (!next.is_ok()) {
-        return Result<double>::err(next.error().message);
+
+    [[nodiscard]] Result<double> parse_term() {
+        auto lhs = parse_unary();
+        if (!lhs.is_ok()) {
+            return lhs;
+        }
+        double acc = lhs.value();
+        while (current_.kind == TokenKind::Star ||
+               current_.kind == TokenKind::Slash ||
+               current_.kind == TokenKind::Percent) {
+            const Token op = current_;
+            if (auto err = advance()) {
+                return Result<double>::err(err->message, err->col);
+            }
+            auto rhs = parse_unary();
+            if (!rhs.is_ok()) {
+                return rhs;
+            }
+            if (op.kind == TokenKind::Star) {
+                acc *= rhs.value();
+            } else if (op.kind == TokenKind::Slash) {
+                if (rhs.value() == 0.0) {
+                    return Result<double>::err("division by zero", op.col);
+                }
+                acc /= rhs.value();
+            } else {
+                if (rhs.value() == 0.0) {
+                    return Result<double>::err("modulo by zero", op.col);
+                }
+                acc = std::fmod(acc, rhs.value());
+            }
+            if (!std::isfinite(acc)) {
+                return Result<double>::err("non-finite result", op.col);
+            }
+        }
+        return Result<double>::ok(acc);
     }
-    current = next.value();
-    return Result<double>::ok(value);
-}
+
+    [[nodiscard]] Result<double> parse_unary() {
+        if (current_.kind == TokenKind::Plus ||
+            current_.kind == TokenKind::Minus) {
+            const bool neg = (current_.kind == TokenKind::Minus);
+            if (auto err = advance()) {
+                return Result<double>::err(err->message, err->col);
+            }
+            auto operand = parse_unary();
+            if (!operand.is_ok()) {
+                return operand;
+            }
+            return Result<double>::ok(neg ? -operand.value() : operand.value());
+        }
+        return parse_primary();
+    }
+
+    [[nodiscard]] Result<double> parse_primary() {
+        if (current_.kind == TokenKind::Number) {
+            const double val = current_.number;
+            if (auto err = advance()) {
+                return Result<double>::err(err->message, err->col);
+            }
+            return Result<double>::ok(val);
+        }
+        if (current_.kind == TokenKind::LParen) {
+            if (auto err = advance()) {
+                return Result<double>::err(err->message, err->col);
+            }
+            auto inner = parse_expr();
+            if (!inner.is_ok()) {
+                return inner;
+            }
+            if (current_.kind != TokenKind::RParen) {
+                return Result<double>::err("expected closing ')'",
+                                           current_.col);
+            }
+            if (auto err = advance()) {
+                return Result<double>::err(err->message, err->col);
+            }
+            return inner;
+        }
+        return Result<double>::err("expected expression", current_.col);
+    }
+
+    Lexer lexer_;
+    Token current_;
+};
 
 void strip_fraction_zeros(std::string& out) {
     if (out.find('.') == std::string::npos) {
@@ -137,45 +294,16 @@ void strip_fraction_zeros(std::string& out) {
 
 }  // namespace
 
+std::string format_diagnostic(const Diagnostic& diag) {
+    if (diag.col.has_value()) {
+        return "error[col " + std::to_string(*diag.col) + "]: " + diag.message;
+    }
+    return "error: " + diag.message;
+}
+
 Result<double> evaluate(std::string_view expr) {
-    std::size_t pos = 0;
-    auto first = next_token(expr, pos);
-    if (!first.is_ok()) {
-        return Result<double>::err(first.error().message);
-    }
-    Token current = first.value();
-    if (current.kind == TokenKind::Eof) {
-        return Result<double>::err("empty expression");
-    }
-
-    auto acc_res = parse_signed_number(expr, pos, current);
-    if (!acc_res.is_ok()) {
-        return acc_res;
-    }
-    double acc = acc_res.value();
-
-    while (current.kind == TokenKind::Plus || current.kind == TokenKind::Minus) {
-        const TokenKind op = current.kind;
-        auto next = next_token(expr, pos);
-        if (!next.is_ok()) {
-            return Result<double>::err(next.error().message);
-        }
-        current = next.value();
-        auto rhs_res = parse_signed_number(expr, pos, current);
-        if (!rhs_res.is_ok()) {
-            return rhs_res;
-        }
-        acc = (op == TokenKind::Plus) ? (acc + rhs_res.value())
-                                      : (acc - rhs_res.value());
-        if (!std::isfinite(acc)) {
-            return Result<double>::err("non-finite result");
-        }
-    }
-
-    if (current.kind != TokenKind::Eof) {
-        return Result<double>::err("unexpected trailing token");
-    }
-    return Result<double>::ok(snap_zero(acc));
+    Parser parser(expr);
+    return parser.parse();
 }
 
 Result<std::string> format_real(double value, int precision) {
