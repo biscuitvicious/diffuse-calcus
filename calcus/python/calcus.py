@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""calcus - command-line arithmetic calculator (Stage 2)."""
+"""calcus - command-line arithmetic calculator (Stage 3)."""
 
 from __future__ import annotations
 
@@ -28,13 +28,16 @@ class CalcError(Exception):
 
 class TokenKind(Enum):
     NUMBER = auto()
+    IDENT = auto()
     PLUS = auto()
     MINUS = auto()
     STAR = auto()
     SLASH = auto()
     PERCENT = auto()
+    CARET = auto()
     LPAREN = auto()
     RPAREN = auto()
+    COMMA = auto()
     EOF = auto()
 
 
@@ -51,9 +54,19 @@ _SINGLE_CHAR_TOKENS = {
     "*": TokenKind.STAR,
     "/": TokenKind.SLASH,
     "%": TokenKind.PERCENT,
+    "^": TokenKind.CARET,
     "(": TokenKind.LPAREN,
     ")": TokenKind.RPAREN,
+    ",": TokenKind.COMMA,
 }
+
+
+def _is_ident_start(ch: str) -> bool:
+    return ch.isascii() and (ch.isalpha() or ch == "_")
+
+
+def _is_ident_cont(ch: str) -> bool:
+    return ch.isascii() and (ch.isalnum() or ch == "_")
 
 
 class Lexer:
@@ -110,6 +123,12 @@ class Lexer:
                 raise CalcError("invalid exponent in number literal", col)
         return Token(TokenKind.NUMBER, self._text[start : self._pos], col)
 
+    def _scan_ident(self, col: int) -> Token:
+        start = self._pos
+        while self._pos < len(self._text) and _is_ident_cont(self._text[self._pos]):
+            self._advance()
+        return Token(TokenKind.IDENT, self._text[start : self._pos], col)
+
     def tokenize(self) -> list[Token]:
         tokens: list[Token] = []
         while True:
@@ -121,11 +140,50 @@ class Lexer:
             ch = self._text[self._pos]
             if (ch.isascii() and ch.isdigit()) or ch == ".":
                 tokens.append(self._scan_number(col))
+            elif _is_ident_start(ch):
+                tokens.append(self._scan_ident(col))
             elif (kind := _SINGLE_CHAR_TOKENS.get(ch)) is not None:
                 self._advance()
                 tokens.append(Token(kind, ch, col))
             else:
                 raise CalcError(f"unexpected character {ch!r}", col)
+
+
+@dataclass(frozen=True, slots=True)
+class NumberLit:
+    value: float
+    col: int
+
+
+@dataclass(frozen=True, slots=True)
+class IdentRef:
+    name: str
+    col: int
+
+
+@dataclass(frozen=True, slots=True)
+class UnaryOp:
+    op: str
+    operand: Expr
+    col: int
+
+
+@dataclass(frozen=True, slots=True)
+class BinaryOp:
+    op: str
+    left: Expr
+    right: Expr
+    col: int
+
+
+@dataclass(frozen=True, slots=True)
+class CallExpr:
+    name: str
+    args: tuple[Expr, ...]
+    col: int
+
+
+type Expr = NumberLit | IdentRef | UnaryOp | BinaryOp | CallExpr
 
 
 def snap_zero(x: float) -> float:
@@ -139,6 +197,27 @@ def require_finite(value: float, col: int | None = None) -> float:
     if not math.isfinite(value):
         raise CalcError("non-finite result", col)
     return value
+
+
+def round_half_away(x: float) -> float:
+    """Round to nearest integer, breaking half ties away from zero."""
+    return math.floor(x + 0.5) if x >= 0.0 else math.ceil(x - 0.5)
+
+
+def pow_real(base: float, exp: float, col: int) -> float:
+    """Evaluate real exponentiation with Stage 3 domain checks."""
+    if base == 0.0:
+        if exp == 0.0:
+            return 1.0
+        if exp < 0.0:
+            raise CalcError("0 cannot be raised to a negative power", col)
+        return 0.0
+    if base < 0.0 and not exp.is_integer():
+        raise CalcError("negative base with non-integer exponent", col)
+    try:
+        return require_finite(math.pow(base, exp), col)
+    except (OverflowError, ValueError) as exc:
+        raise CalcError(f"power error: {exc}", col) from exc
 
 
 def format_real(value: float, precision: int = DEFAULT_PRECISION) -> str:
@@ -163,7 +242,7 @@ def format_real(value: float, precision: int = DEFAULT_PRECISION) -> str:
 
 
 class Parser:
-    """Recursive-descent parser and evaluator with precedence layers."""
+    """Recursive-descent parser building an explicit AST."""
 
     def __init__(self, tokens: list[Token]) -> None:
         self._tokens = tokens
@@ -177,72 +256,182 @@ class Parser:
         self._pos += 1
         return tok
 
-    def parse_all(self) -> float:
+    def parse_all(self) -> Expr:
         if self._peek().kind == TokenKind.EOF:
             raise CalcError("empty expression", self._peek().col)
-        value = self._parse_expr()
+        expr = self._parse_expr()
         tok = self._peek()
         if tok.kind != TokenKind.EOF:
             raise CalcError(f"unexpected token {tok.text!r}", tok.col)
-        return require_finite(value)
+        return expr
 
-    def _parse_expr(self) -> float:
+    def _parse_expr(self) -> Expr:
         left = self._parse_term()
         while self._peek().kind in (TokenKind.PLUS, TokenKind.MINUS):
             op = self._advance()
             right = self._parse_term()
-            left = left + right if op.kind == TokenKind.PLUS else left - right
+            left = BinaryOp(op.text, left, right, op.col)
         return left
 
-    def _parse_term(self) -> float:
+    def _parse_term(self) -> Expr:
         left = self._parse_unary()
         while self._peek().kind in (TokenKind.STAR, TokenKind.SLASH, TokenKind.PERCENT):
             op = self._advance()
             right = self._parse_unary()
-            if op.kind == TokenKind.STAR:
-                left *= right
-            elif op.kind == TokenKind.SLASH:
-                if right == 0.0:
-                    raise CalcError("division by zero", op.col)
-                left /= right
-            else:
-                if right == 0.0:
-                    raise CalcError("modulo by zero", op.col)
-                left = math.fmod(left, right)
+            left = BinaryOp(op.text, left, right, op.col)
         return left
 
-    def _parse_unary(self) -> float:
+    def _parse_unary(self) -> Expr:
         tok = self._peek()
-        if tok.kind == TokenKind.PLUS:
+        if tok.kind in (TokenKind.PLUS, TokenKind.MINUS):
             self._advance()
-            return self._parse_unary()
-        if tok.kind == TokenKind.MINUS:
-            self._advance()
-            return -self._parse_unary()
-        return self._parse_primary()
+            return UnaryOp(tok.text, self._parse_unary(), tok.col)
+        return self._parse_power()
 
-    def _parse_primary(self) -> float:
+    def _parse_power(self) -> Expr:
+        base = self._parse_primary()
+        if self._peek().kind == TokenKind.CARET:
+            op = self._advance()
+            exponent = self._parse_unary()
+            return BinaryOp(op.text, base, exponent, op.col)
+        return base
+
+    def _parse_call_args(self) -> tuple[Expr, ...]:
+        self._advance()  # '('
+        args: list[Expr] = []
+        if self._peek().kind == TokenKind.RPAREN:
+            self._advance()
+            return ()
+        while True:
+            args.append(self._parse_expr())
+            tok = self._peek()
+            if tok.kind == TokenKind.COMMA:
+                self._advance()
+                continue
+            if tok.kind == TokenKind.RPAREN:
+                self._advance()
+                return tuple(args)
+            raise CalcError("expected ',' or ')' in function call", tok.col)
+
+    def _parse_primary(self) -> Expr:
         tok = self._peek()
         if tok.kind == TokenKind.NUMBER:
             self._advance()
-            return require_finite(float(tok.text), tok.col)
+            return NumberLit(require_finite(float(tok.text), tok.col), tok.col)
+        if tok.kind == TokenKind.IDENT:
+            self._advance()
+            if self._peek().kind == TokenKind.LPAREN:
+                return CallExpr(tok.text, self._parse_call_args(), tok.col)
+            return IdentRef(tok.text, tok.col)
         if tok.kind == TokenKind.LPAREN:
             self._advance()
-            val = self._parse_expr()
+            expr = self._parse_expr()
             closing = self._peek()
             if closing.kind != TokenKind.RPAREN:
                 raise CalcError("unmatched '('; expected ')'", closing.col)
             self._advance()
-            return val
+            return expr
         if tok.kind == TokenKind.EOF:
             raise CalcError("unexpected end of expression", tok.col)
         raise CalcError(f"unexpected token {tok.text!r}", tok.col)
 
 
+CONSTANTS: dict[str, float] = {
+    "pi": math.pi,
+    "e": math.e,
+    "tau": math.tau,
+}
+
+
+def _eval_call(expr: CallExpr) -> float:
+    name = expr.name
+    args = [eval_expr(arg) for arg in expr.args]
+    if name in ("sqrt", "abs", "floor", "ceil", "round", "ln", "log10", "exp"):
+        if len(args) != 1:
+            raise CalcError(
+                f"function {name!r} expects 1 argument, got {len(args)}",
+                expr.col,
+            )
+        x = args[0]
+        if name == "sqrt":
+            if x < 0.0:
+                raise CalcError("sqrt domain error: negative input", expr.col)
+            return math.sqrt(x)
+        if name == "abs":
+            return abs(x)
+        if name == "floor":
+            return float(math.floor(x))
+        if name == "ceil":
+            return float(math.ceil(x))
+        if name == "round":
+            return round_half_away(x)
+        if name == "ln":
+            if x <= 0.0:
+                raise CalcError("ln domain error: input must be positive", expr.col)
+            return math.log(x)
+        if name == "log10":
+            if x <= 0.0:
+                raise CalcError("log10 domain error: input must be positive", expr.col)
+            return math.log10(x)
+        try:
+            return require_finite(math.exp(x), expr.col)
+        except OverflowError as exc:
+            raise CalcError(f"exp overflow: {exc}", expr.col) from exc
+
+    if name in ("min", "max", "pow"):
+        if len(args) != 2:
+            raise CalcError(
+                f"function {name!r} expects 2 arguments, got {len(args)}",
+                expr.col,
+            )
+        a, b = args
+        if name == "min":
+            return min(a, b)
+        if name == "max":
+            return max(a, b)
+        return pow_real(a, b, expr.col)
+
+    raise CalcError(f"unknown function {name!r}", expr.col)
+
+
+def eval_expr(expr: Expr) -> float:
+    """Evaluate a Stage 3 AST node."""
+    match expr:
+        case NumberLit(value=value):
+            return value
+        case IdentRef(name=name, col=col):
+            if (val := CONSTANTS.get(name)) is not None:
+                return val
+            raise CalcError(f"unknown identifier {name!r}", col)
+        case UnaryOp(op=op, operand=operand):
+            val = eval_expr(operand)
+            return val if op == "+" else -val
+        case BinaryOp(op=op, left=left, right=right, col=col):
+            a = eval_expr(left)
+            b = eval_expr(right)
+            if op == "+":
+                return require_finite(a + b, col)
+            if op == "-":
+                return require_finite(a - b, col)
+            if op == "*":
+                return require_finite(a * b, col)
+            if op == "/":
+                if b == 0.0:
+                    raise CalcError("division by zero", col)
+                return require_finite(a / b, col)
+            if op == "%":
+                if b == 0.0:
+                    raise CalcError("modulo by zero", col)
+                return require_finite(math.fmod(a, b), col)
+            return pow_real(a, b, col)
+        case CallExpr():
+            return _eval_call(expr)
+
+
 def evaluate(expr: str) -> float:
-    """Evaluate a Stage 2 arithmetic expression."""
-    tokens = Lexer(expr).tokenize()
-    return Parser(tokens).parse_all()
+    """Evaluate a Stage 3 expression."""
+    ast = Parser(Lexer(expr).tokenize()).parse_all()
+    return require_finite(eval_expr(ast))
 
 
 def _extract_expr(argv: list[str]) -> str | None:
