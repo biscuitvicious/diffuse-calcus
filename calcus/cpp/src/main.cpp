@@ -48,7 +48,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    const auto fmt_res = calcus::format_real(eval_res.value());
+    const auto fmt_res = calcus::format_complex(eval_res.value());
     if (!fmt_res.is_ok()) {
         std::cerr << calcus::format_diagnostic(fmt_res.error()) << '\n';
         return 1;

@@ -25,7 +25,7 @@ unit: $(TEST_BIN)
 	./$(TEST_BIN)
 
 acceptance: $(BIN)
-	python3 ../harness/run_acceptance.py --stage 3 -- ./$(BIN)
+	python3 ../harness/run_acceptance.py --stage 4 -- ./$(BIN)
 
 test: unit acceptance
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <complex>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -8,6 +9,8 @@
 #include <variant>
 
 namespace calcus {
+
+using Complex = std::complex<double>;
 
 inline constexpr double kZeroSnapEps = 1e-12;
 inline constexpr double kFixedMinAbs = 1e-6;
@@ -46,8 +49,10 @@ private:
 };
 
 [[nodiscard]] std::string format_diagnostic(const Diagnostic& diag);
-[[nodiscard]] Result<double> evaluate(std::string_view expr);
+[[nodiscard]] Result<Complex> evaluate(std::string_view expr);
 [[nodiscard]] Result<std::string> format_real(
     double value, int precision = kDefaultPrecision);
+[[nodiscard]] Result<std::string> format_complex(
+    Complex value, int precision = kDefaultPrecision);
 
 }  // namespace calcus
