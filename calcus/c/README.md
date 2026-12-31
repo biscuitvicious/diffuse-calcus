@@ -9,5 +9,5 @@ make
 make test
 ```
 
-Stage: **1** — Baseline addition, subtraction, unary `+`/`-`, and canonical real
-formatting.
+Stage: **2** — Operator precedence (`*`, `/`, `%`), parenthesized grouping,
+recursive-descent parsing, and 1-based byte-column error diagnostics.

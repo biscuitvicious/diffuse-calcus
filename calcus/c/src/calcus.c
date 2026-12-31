@@ -12,195 +12,308 @@ typedef enum {
     TOK_EOF,
     TOK_NUMBER,
     TOK_PLUS,
-    TOK_MINUS
+    TOK_MINUS,
+    TOK_STAR,
+    TOK_SLASH,
+    TOK_PERCENT,
+    TOK_LPAREN,
+    TOK_RPAREN
 } TokenKind;
 
 typedef struct {
     TokenKind kind;
     double value;
+    size_t col;
+    size_t len;
 } Token;
 
 typedef struct {
     const char *src;
     size_t pos;
     Token current;
-    char *err;
-    size_t err_cap;
-    int has_error;
-} EvalState;
+    CalcusStatus status;
+    CalcusError *err;
+} Parser;
 
-static void set_error(EvalState *st, const char *fmt, ...) {
+static void set_error(Parser *p, CalcusStatus status, size_t col, const char *fmt, ...) {
     va_list args;
-    if (st->has_error) {
+    if (p->status != CALCUS_OK) {
         return;
     }
-    st->has_error = 1;
-    if (st->err == NULL || st->err_cap == 0) {
+    p->status = status;
+    if (p->err == NULL) {
         return;
     }
+    p->err->col = col;
     va_start(args, fmt);
-    vsnprintf(st->err, st->err_cap, fmt, args);
+    vsnprintf(p->err->message, sizeof(p->err->message), fmt, args);
     va_end(args);
 }
 
-static void skip_ws(EvalState *st) {
-    while (st->src[st->pos] != '\0' && isspace((unsigned char)st->src[st->pos])) {
-        st->pos++;
+static void skip_ws(Parser *p) {
+    while (p->src[p->pos] != '\0' && isspace((unsigned char)p->src[p->pos])) {
+        p->pos++;
     }
 }
 
-static void next_token(EvalState *st) {
+static void advance_token(Parser *p) {
+    size_t col;
     char ch;
-    skip_ws(st);
-    ch = st->src[st->pos];
-    if (ch == '\0') {
-        st->current.kind = TOK_EOF;
-        st->current.value = 0.0;
+
+    skip_ws(p);
+    col = p->pos + 1;
+    ch = p->src[p->pos];
+    p->current.col = col;
+    p->current.value = 0.0;
+    p->current.len = 1;
+
+    switch (ch) {
+    case '\0':
+        p->current.kind = TOK_EOF;
+        p->current.len = 0;
         return;
-    }
-    if (ch == '+') {
-        st->pos++;
-        st->current.kind = TOK_PLUS;
+    case '+':
+        p->pos++;
+        p->current.kind = TOK_PLUS;
         return;
-    }
-    if (ch == '-') {
-        st->pos++;
-        st->current.kind = TOK_MINUS;
+    case '-':
+        p->pos++;
+        p->current.kind = TOK_MINUS;
         return;
+    case '*':
+        p->pos++;
+        p->current.kind = TOK_STAR;
+        return;
+    case '/':
+        p->pos++;
+        p->current.kind = TOK_SLASH;
+        return;
+    case '%':
+        p->pos++;
+        p->current.kind = TOK_PERCENT;
+        return;
+    case '(':
+        p->pos++;
+        p->current.kind = TOK_LPAREN;
+        return;
+    case ')':
+        p->pos++;
+        p->current.kind = TOK_RPAREN;
+        return;
+    default:
+        break;
     }
+
     if (isdigit((unsigned char)ch) || ch == '.') {
-        const char *start = st->src + st->pos;
-        const char *p = start;
+        const char *start = p->src + p->pos;
+        const char *cursor = start;
         int has_digits = 0;
         char *end = NULL;
         double val;
 
-        while (isdigit((unsigned char)*p)) {
+        while (isdigit((unsigned char)*cursor)) {
             has_digits = 1;
-            p++;
+            cursor++;
         }
-        if (*p == '.') {
-            p++;
-            while (isdigit((unsigned char)*p)) {
+        if (*cursor == '.') {
+            cursor++;
+            while (isdigit((unsigned char)*cursor)) {
                 has_digits = 1;
-                p++;
+                cursor++;
             }
         }
         if (!has_digits) {
-            set_error(st, "invalid number literal");
-            st->current.kind = TOK_EOF;
+            set_error(p, CALCUS_ERR_LEX, col, "invalid number literal");
+            p->current.kind = TOK_EOF;
             return;
         }
-        if (*p == 'e' || *p == 'E') {
+        if (*cursor == 'e' || *cursor == 'E') {
             int exp_digits = 0;
-            p++;
-            if (*p == '+' || *p == '-') {
-                p++;
+            cursor++;
+            if (*cursor == '+' || *cursor == '-') {
+                cursor++;
             }
-            while (isdigit((unsigned char)*p)) {
+            while (isdigit((unsigned char)*cursor)) {
                 exp_digits = 1;
-                p++;
+                cursor++;
             }
             if (!exp_digits) {
-                set_error(st, "invalid exponent in number literal");
-                st->current.kind = TOK_EOF;
+                set_error(p, CALCUS_ERR_LEX, col, "invalid exponent in number literal");
+                p->current.kind = TOK_EOF;
                 return;
             }
         }
         errno = 0;
         val = strtod(start, &end);
-        if (end != p || errno == ERANGE || !isfinite(val)) {
-            set_error(st, "numeric literal out of range");
-            st->current.kind = TOK_EOF;
+        if (end != cursor || errno == ERANGE || !isfinite(val)) {
+            set_error(p, CALCUS_ERR_LEX, col, "numeric literal out of range");
+            p->current.kind = TOK_EOF;
             return;
         }
-        st->pos = (size_t)(p - st->src);
-        st->current.kind = TOK_NUMBER;
-        st->current.value = val;
+        p->current.len = (size_t)(cursor - start);
+        p->pos = (size_t)(cursor - p->src);
+        p->current.kind = TOK_NUMBER;
+        p->current.value = val;
         return;
     }
-    set_error(st, "unexpected character '%c'", ch);
-    st->current.kind = TOK_EOF;
+
+    set_error(p, CALCUS_ERR_LEX, col, "unexpected character '%c'", ch);
+    p->current.kind = TOK_EOF;
 }
 
-static double parse_signed_number(EvalState *st) {
-    double sign = 1.0;
+static double parse_expr(Parser *p);
+
+static double parse_primary(Parser *p) {
+    if (p->status != CALCUS_OK) {
+        return 0.0;
+    }
+    if (p->current.kind == TOK_NUMBER) {
+        double value = p->current.value;
+        advance_token(p);
+        return value;
+    }
+    if (p->current.kind == TOK_LPAREN) {
+        size_t open_col = p->current.col;
+        double value;
+        advance_token(p);
+        if (p->current.kind == TOK_RPAREN) {
+            set_error(p, CALCUS_ERR_PARSE, p->current.col, "empty parentheses");
+            return 0.0;
+        }
+        value = parse_expr(p);
+        if (p->status != CALCUS_OK) {
+            return 0.0;
+        }
+        if (p->current.kind != TOK_RPAREN) {
+            set_error(p, CALCUS_ERR_PARSE, open_col, "unclosed '('");
+            return 0.0;
+        }
+        advance_token(p);
+        return value;
+    }
+    if (p->current.kind == TOK_EOF) {
+        set_error(p, CALCUS_ERR_PARSE, p->current.col, "unexpected end of expression");
+    } else {
+        set_error(p, CALCUS_ERR_PARSE, p->current.col, "unexpected token");
+    }
+    return 0.0;
+}
+
+static double parse_unary(Parser *p) {
+    if (p->status != CALCUS_OK) {
+        return 0.0;
+    }
+    if (p->current.kind == TOK_PLUS) {
+        advance_token(p);
+        return parse_unary(p);
+    }
+    if (p->current.kind == TOK_MINUS) {
+        advance_token(p);
+        return -parse_unary(p);
+    }
+    return parse_primary(p);
+}
+
+static double parse_term(Parser *p) {
+    double lhs = parse_unary(p);
+    while (p->status == CALCUS_OK &&
+           (p->current.kind == TOK_STAR || p->current.kind == TOK_SLASH ||
+            p->current.kind == TOK_PERCENT)) {
+        TokenKind op = p->current.kind;
+        size_t op_col = p->current.col;
+        double rhs;
+        advance_token(p);
+        rhs = parse_unary(p);
+        if (p->status != CALCUS_OK) {
+            return 0.0;
+        }
+        if (op == TOK_STAR) {
+            lhs *= rhs;
+        } else if (op == TOK_SLASH) {
+            if (rhs == 0.0) {
+                set_error(p, CALCUS_ERR_MATH, op_col, "division by zero");
+                return 0.0;
+            }
+            lhs /= rhs;
+        } else {
+            if (rhs == 0.0) {
+                set_error(p, CALCUS_ERR_MATH, op_col, "modulo by zero");
+                return 0.0;
+            }
+            lhs = fmod(lhs, rhs);
+        }
+        if (!isfinite(lhs)) {
+            set_error(p, CALCUS_ERR_MATH, op_col, "result is not finite");
+            return 0.0;
+        }
+    }
+    return lhs;
+}
+
+static double parse_expr(Parser *p) {
+    double lhs = parse_term(p);
+    while (p->status == CALCUS_OK &&
+           (p->current.kind == TOK_PLUS || p->current.kind == TOK_MINUS)) {
+        TokenKind op = p->current.kind;
+        size_t op_col = p->current.col;
+        double rhs;
+        advance_token(p);
+        rhs = parse_term(p);
+        if (p->status != CALCUS_OK) {
+            return 0.0;
+        }
+        lhs = (op == TOK_PLUS) ? (lhs + rhs) : (lhs - rhs);
+        if (!isfinite(lhs)) {
+            set_error(p, CALCUS_ERR_MATH, op_col, "result is not finite");
+            return 0.0;
+        }
+    }
+    return lhs;
+}
+
+CalcusStatus calcus_eval(const char *expr, double *out, CalcusError *err) {
+    Parser p;
     double value;
 
-    while (!st->has_error &&
-           (st->current.kind == TOK_PLUS || st->current.kind == TOK_MINUS)) {
-        if (st->current.kind == TOK_MINUS) {
-            sign = -sign;
-        }
-        next_token(st);
+    if (err != NULL) {
+        err->col = 0;
+        err->message[0] = '\0';
     }
-    if (st->has_error) {
-        return 0.0;
-    }
-    if (st->current.kind != TOK_NUMBER) {
-        set_error(st, "expected number");
-        return 0.0;
-    }
-    value = sign * st->current.value;
-    next_token(st);
-    return value;
-}
-
-int calcus_eval(const char *expr, double *out, char *err, size_t err_cap) {
-    EvalState st;
-    double acc;
-
     if (expr == NULL || out == NULL) {
-        if (err != NULL && err_cap > 0) {
-            snprintf(err, err_cap, "null argument");
+        if (err != NULL) {
+            snprintf(err->message, sizeof(err->message), "null argument");
         }
-        return 1;
+        return CALCUS_ERR_PARSE;
     }
 
-    memset(&st, 0, sizeof(st));
-    st.src = expr;
-    st.err = err;
-    st.err_cap = err_cap;
-    if (err != NULL && err_cap > 0) {
-        err[0] = '\0';
+    memset(&p, 0, sizeof(p));
+    p.src = expr;
+    p.status = CALCUS_OK;
+    p.err = err;
+
+    advance_token(&p);
+    if (p.status != CALCUS_OK) {
+        return p.status;
+    }
+    if (p.current.kind == TOK_EOF) {
+        set_error(&p, CALCUS_ERR_PARSE, 1, "empty expression");
+        return p.status;
     }
 
-    next_token(&st);
-    if (st.has_error) {
-        return 1;
+    value = parse_expr(&p);
+    if (p.status != CALCUS_OK) {
+        return p.status;
     }
-    if (st.current.kind == TOK_EOF) {
-        set_error(&st, "empty expression");
-        return 1;
+    if (p.current.kind != TOK_EOF) {
+        set_error(&p, CALCUS_ERR_PARSE, p.current.col, "unexpected trailing token");
+        return p.status;
     }
-
-    acc = parse_signed_number(&st);
-    while (!st.has_error &&
-           (st.current.kind == TOK_PLUS || st.current.kind == TOK_MINUS)) {
-        TokenKind op = st.current.kind;
-        double rhs;
-        next_token(&st);
-        rhs = parse_signed_number(&st);
-        acc = (op == TOK_PLUS) ? (acc + rhs) : (acc - rhs);
-        if (!isfinite(acc)) {
-            set_error(&st, "result is not finite");
-            return 1;
-        }
+    if (!isfinite(value)) {
+        set_error(&p, CALCUS_ERR_MATH, 0, "result is not finite");
+        return p.status;
     }
-
-    if (st.has_error) {
-        return 1;
-    }
-    if (st.current.kind != TOK_EOF) {
-        set_error(&st, "unexpected trailing token");
-        return 1;
-    }
-    if (!isfinite(acc)) {
-        set_error(&st, "result is not finite");
-        return 1;
-    }
-    *out = (fabs(acc) < CALCUS_ZERO_EPS) ? 0.0 : acc;
-    return 0;
+    *out = (fabs(value) < CALCUS_ZERO_EPS) ? 0.0 : value;
+    return CALCUS_OK;
 }
 
 static void strip_trailing_zeros(char *num) {

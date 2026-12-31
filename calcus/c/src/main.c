@@ -36,7 +36,7 @@ int main(int argc, char **argv) {
     int i;
     char *expr;
     double value = 0.0;
-    char err[160];
+    CalcusError err;
     char out[128];
 
     for (i = 1; i < argc; i++) {
@@ -63,8 +63,12 @@ int main(int argc, char **argv) {
         return 1;
     }
 
-    if (calcus_eval(expr, &value, err, sizeof(err)) != 0) {
-        fprintf(stderr, "error: %s\n", err);
+    if (calcus_eval(expr, &value, &err) != CALCUS_OK) {
+        if (err.col > 0) {
+            fprintf(stderr, "error[col %zu]: %s\n", err.col, err.message);
+        } else {
+            fprintf(stderr, "error: %s\n", err.message);
+        }
         free(expr);
         return 1;
     }

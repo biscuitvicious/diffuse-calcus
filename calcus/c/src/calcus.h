@@ -7,10 +7,23 @@
 #define CALCUS_DEFAULT_PRECISION 9
 #define CALCUS_MIN_PRECISION 0
 #define CALCUS_MAX_PRECISION 15
+#define CALCUS_ERR_MSG_CAP 160
+
+typedef enum {
+    CALCUS_OK = 0,
+    CALCUS_ERR_LEX = 1,
+    CALCUS_ERR_PARSE = 2,
+    CALCUS_ERR_MATH = 3
+} CalcusStatus;
+
+typedef struct {
+    size_t col;
+    char message[CALCUS_ERR_MSG_CAP];
+} CalcusError;
 
 /* Evaluate an arithmetic expression into *out.
- * Returns 0 on success, or non-zero on error with a message written to err. */
-int calcus_eval(const char *expr, double *out, char *err, size_t err_cap);
+ * Populates *err on failure with a 1-based byte column (or 0 if unlocated). */
+CalcusStatus calcus_eval(const char *expr, double *out, CalcusError *err);
 
 /* Format a real value according to the canonical calcus specification.
  * Returns 0 on success, or -1 if the value is non-finite or buf is too small. */
