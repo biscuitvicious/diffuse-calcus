@@ -8,7 +8,7 @@ all: $(BIN)
 
 $(BIN):
 	mkdir -p $(BUILD_DIR)
-	$(GO) build -o $(BIN) .
+	$(GO) build -o $(BIN) ./cmd/calcus
 
 vet:
 	$(GO) vet ./...
@@ -17,7 +17,7 @@ unit:
 	$(GO) test -race -cover ./...
 
 acceptance: $(BIN)
-	python3 ../harness/run_acceptance.py --stage 4 -- ./$(BIN)
+	python3 ../harness/run_acceptance.py --stage 5 -- ./$(BIN)
 
 test: vet unit acceptance
 
