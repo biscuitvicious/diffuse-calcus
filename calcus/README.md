@@ -50,8 +50,8 @@ python3 harness/run_acceptance.py --stage 5 --list
 ## Harvesting a golden corpus for `diffuse`
 
 From the parent `diffuse` repository, harvest any commit from this submodule
-into `tests/golden/<name>`:
+into `tests/golden/calcus/<lang>-<stage>`:
 
 ```sh
-cargo run --bin harvest -- --repo tests/calcus -o tests/golden/<name> <commit>^!
+cargo run --bin harvest -- --repo tests/calcus -o tests/golden/calcus/<lang>-<stage> <commit>^!
 ```
