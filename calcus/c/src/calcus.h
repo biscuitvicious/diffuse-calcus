@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 
+#define CALCUS_VERSION "0.5.0"
 #define CALCUS_ZERO_EPS 1e-12
 #define CALCUS_DEFAULT_PRECISION 9
 #define CALCUS_MIN_PRECISION 0
@@ -26,16 +27,31 @@ typedef struct {
     double im;
 } CalcusComplex;
 
-/* Evaluate an arithmetic/complex expression into *out.
+typedef struct {
+    int deg;
+    int precision;
+    int json;
+} CalcusOptions;
+
+/* Return default CLI/evaluation options. */
+CalcusOptions calcus_default_options(void);
+
+/* Evaluate an arithmetic/complex/scientific expression into *out.
  * Populates *err on failure with a 1-based byte column (or 0 if unlocated). */
+CalcusStatus calcus_eval_with_options(const char *expr, const CalcusOptions *opts,
+                                      CalcusComplex *out, CalcusError *err);
+
+/* Evaluate using default options. */
 CalcusStatus calcus_eval(const char *expr, CalcusComplex *out, CalcusError *err);
 
-/* Format a real value according to the canonical calcus specification.
- * Returns 0 on success, or -1 if the value is non-finite or buf is too small. */
+/* Format a real value according to the canonical calcus specification. */
 int calcus_format_real(double value, int precision, char *buf, size_t buf_cap);
 
-/* Format a complex value according to the canonical calcus specification.
- * Returns 0 on success, or -1 if either component is non-finite or buf is too small. */
+/* Format a complex value according to the canonical calcus specification. */
 int calcus_format_complex(CalcusComplex value, int precision, char *buf, size_t buf_cap);
+
+/* Format an evaluation result as a single-line RFC-8259 JSON object. */
+int calcus_format_json(const char *expr, CalcusComplex value, int precision,
+                       char *buf, size_t buf_cap);
 
 #endif /* CALCUS_H */
