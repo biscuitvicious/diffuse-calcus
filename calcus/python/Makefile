@@ -12,7 +12,7 @@ unit:
 	$(PYTHON) -W error -m unittest discover -s . -p 'test_*.py' -v
 
 acceptance:
-	$(PYTHON) ../harness/run_acceptance.py --stage 1 -- $(SCRIPT)
+	$(PYTHON) ../harness/run_acceptance.py --stage 2 -- $(SCRIPT)
 
 test: lint unit acceptance
 

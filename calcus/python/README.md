@@ -8,5 +8,5 @@ Standard-library Python 3 implementation of `calcus` following `../SPEC.md`.
 make test
 ```
 
-Stage: **1** — Baseline addition and subtraction with unary `+`/`-`, canonical
-real formatting, and CLI error handling.
+Stage: **2** — Recursive-descent precedence (`+`, `-`, `*`, `/`, `%`),
+parentheses, and 1-based UTF-8 byte-column diagnostics.
