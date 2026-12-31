@@ -11,12 +11,14 @@
 #define CALCUS_PI 3.14159265358979323846
 #define CALCUS_E 2.71828182845904523536
 #define CALCUS_TAU (2.0 * CALCUS_PI)
+#define CALCUS_LN10 2.30258509299404568402
 #define CALCUS_IDENT_CAP 32
 #define CALCUS_MAX_CALL_ARGS 4
 
 typedef enum {
     TOK_EOF,
     TOK_NUMBER,
+    TOK_IMAG,
     TOK_IDENT,
     TOK_PLUS,
     TOK_MINUS,
@@ -38,7 +40,7 @@ typedef struct {
 } Token;
 
 typedef enum {
-    AST_NUMBER,
+    AST_COMPLEX,
     AST_IDENT,
     AST_UNARY,
     AST_BINARY,
@@ -51,7 +53,7 @@ struct AstNode {
     AstKind kind;
     size_t col;
     union {
-        double number;
+        CalcusComplex value;
         char ident[CALCUS_IDENT_CAP];
         struct {
             TokenKind op;
@@ -80,14 +82,115 @@ typedef struct {
 
 typedef struct {
     const char *name;
-    double value;
+    CalcusComplex value;
 } ConstEntry;
 
 static const ConstEntry CONSTANTS[] = {
-    {"pi", CALCUS_PI},
-    {"e", CALCUS_E},
-    {"tau", CALCUS_TAU},
+    {"pi", {CALCUS_PI, 0.0}},
+    {"e", {CALCUS_E, 0.0}},
+    {"tau", {CALCUS_TAU, 0.0}},
+    {"i", {0.0, 1.0}},
 };
+
+static CalcusComplex c_make(double re, double im) {
+    CalcusComplex z;
+    z.re = re;
+    z.im = im;
+    return z;
+}
+
+static CalcusComplex c_add(CalcusComplex a, CalcusComplex b) {
+    return c_make(a.re + b.re, a.im + b.im);
+}
+
+static CalcusComplex c_sub(CalcusComplex a, CalcusComplex b) {
+    return c_make(a.re - b.re, a.im - b.im);
+}
+
+static CalcusComplex c_neg(CalcusComplex a) {
+    return c_make(-a.re, -a.im);
+}
+
+static CalcusComplex c_mul(CalcusComplex a, CalcusComplex b) {
+    return c_make(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re);
+}
+
+static int c_div(CalcusComplex a, CalcusComplex b, CalcusComplex *out) {
+    double denom = b.re * b.re + b.im * b.im;
+    if (denom == 0.0 || !isfinite(denom)) {
+        if (b.re == 0.0 && b.im == 0.0) {
+            return -1;
+        }
+        if (fabs(b.re) >= fabs(b.im)) {
+            double r = b.im / b.re;
+            double d = b.re + b.im * r;
+            *out = c_make((a.re + a.im * r) / d, (a.im - a.re * r) / d);
+        } else {
+            double r = b.re / b.im;
+            double d = b.im + b.re * r;
+            *out = c_make((a.re * r + a.im) / d, (a.im * r - a.re) / d);
+        }
+        return 0;
+    }
+    *out = c_make((a.re * b.re + a.im * b.im) / denom, (a.im * b.re - a.re * b.im) / denom);
+    return 0;
+}
+
+static double c_abs(CalcusComplex z) {
+    return hypot(z.re, z.im);
+}
+
+static double c_arg(CalcusComplex z) {
+    double im = (z.im == 0.0) ? 0.0 : z.im;
+    return atan2(im, z.re);
+}
+
+static CalcusComplex c_conj(CalcusComplex z) {
+    return c_make(z.re, -z.im);
+}
+
+static CalcusComplex c_exp(CalcusComplex z) {
+    double m = exp(z.re);
+    return c_make(m * cos(z.im), m * sin(z.im));
+}
+
+static int c_ln(CalcusComplex z, CalcusComplex *out) {
+    double r = c_abs(z);
+    if (r == 0.0) {
+        return -1;
+    }
+    *out = c_make(log(r), c_arg(z));
+    return 0;
+}
+
+static CalcusComplex c_sqrt(CalcusComplex z) {
+    double r = c_abs(z);
+    if (r == 0.0) {
+        return c_make(0.0, 0.0);
+    }
+    if (z.re >= 0.0) {
+        double u = sqrt(0.5 * (r + z.re));
+        double v = (u == 0.0) ? 0.0 : (z.im / (2.0 * u));
+        return c_make(u, v);
+    }
+    {
+        double v = sqrt(0.5 * (r - z.re));
+        double u;
+        if (z.im < 0.0) {
+            v = -v;
+        }
+        u = (v == 0.0) ? 0.0 : (z.im / (2.0 * v));
+        return c_make(u, v);
+    }
+}
+
+static int c_is_finite(CalcusComplex z) {
+    return isfinite(z.re) && isfinite(z.im);
+}
+
+static double snap_zero(double x) {
+    return (fabs(x) < CALCUS_ZERO_EPS) ? 0.0 : x;
+}
 
 static void set_error(Parser *p, CalcusStatus status, size_t col, const char *fmt, ...) {
     va_list args;
@@ -123,7 +226,7 @@ static void ast_free(AstNode *node) {
         }
         free(node->data.call.args);
         break;
-    case AST_NUMBER:
+    case AST_COMPLEX:
     case AST_IDENT:
         break;
     }
@@ -235,6 +338,7 @@ static void advance_token(Parser *p) {
         const char *start = p->src + p->pos;
         const char *cursor = start;
         int has_digits = 0;
+        int is_imag = 0;
         char *end = NULL;
         double val;
 
@@ -277,9 +381,13 @@ static void advance_token(Parser *p) {
             p->current.kind = TOK_EOF;
             return;
         }
+        if (*cursor == 'i' && !is_ident_cont(cursor[1])) {
+            is_imag = 1;
+            cursor++;
+        }
         p->current.len = (size_t)(cursor - start);
         p->pos = (size_t)(cursor - p->src);
-        p->current.kind = TOK_NUMBER;
+        p->current.kind = is_imag ? TOK_IMAG : TOK_NUMBER;
         p->current.value = val;
         return;
     }
@@ -375,12 +483,13 @@ static AstNode *parse_primary(Parser *p) {
     if (p->status != CALCUS_OK) {
         return NULL;
     }
-    if (p->current.kind == TOK_NUMBER) {
-        AstNode *node = ast_new(p, AST_NUMBER, p->current.col);
+    if (p->current.kind == TOK_NUMBER || p->current.kind == TOK_IMAG) {
+        int is_imag = (p->current.kind == TOK_IMAG);
+        AstNode *node = ast_new(p, AST_COMPLEX, p->current.col);
         if (node == NULL) {
             return NULL;
         }
-        node->data.number = p->current.value;
+        node->data.value = is_imag ? c_make(0.0, p->current.value) : c_make(p->current.value, 0.0);
         advance_token(p);
         return node;
     }
@@ -438,24 +547,24 @@ static AstNode *parse_power(Parser *p) {
     }
     if (p->current.kind == TOK_CARET) {
         size_t op_col = p->current.col;
-        AstNode *exp;
+        AstNode *exp_node;
         AstNode *node;
         advance_token(p);
-        exp = parse_unary(p);
+        exp_node = parse_unary(p);
         if (p->status != CALCUS_OK) {
             ast_free(base);
-            ast_free(exp);
+            ast_free(exp_node);
             return NULL;
         }
         node = ast_new(p, AST_BINARY, op_col);
         if (node == NULL) {
             ast_free(base);
-            ast_free(exp);
+            ast_free(exp_node);
             return NULL;
         }
         node->data.binary.op = TOK_CARET;
         node->data.binary.lhs = base;
-        node->data.binary.rhs = exp;
+        node->data.binary.rhs = exp_node;
         return node;
     }
     return base;
@@ -547,28 +656,46 @@ static AstNode *parse_expr(Parser *p) {
     return lhs;
 }
 
-static double eval_real_pow(Parser *p, size_t col, double base, double exp) {
-    double result;
-    if (base == 0.0 && exp < 0.0) {
-        set_error(p, CALCUS_ERR_MATH, col, "zero cannot be raised to a negative power");
-        return 0.0;
+static int require_real(Parser *p, size_t col, CalcusComplex z, const char *ctx, double *out) {
+    if (fabs(z.im) >= CALCUS_ZERO_EPS) {
+        set_error(p, CALCUS_ERR_MATH, col, "%s requires a real argument", ctx);
+        return 0;
     }
-    if (base == 0.0 && exp == 0.0) {
-        return 1.0;
+    *out = z.re;
+    return 1;
+}
+
+static CalcusComplex eval_complex_pow(Parser *p, size_t col, CalcusComplex base,
+                                      CalcusComplex exp_val) {
+    CalcusComplex ln_base;
+    CalcusComplex result;
+    if (base.re == 0.0 && base.im == 0.0) {
+        if (exp_val.re == 0.0 && exp_val.im == 0.0) {
+            return c_make(1.0, 0.0);
+        }
+        if (exp_val.re < 0.0 || (exp_val.re == 0.0 && exp_val.im != 0.0)) {
+            set_error(p, CALCUS_ERR_MATH, col, "zero cannot be raised to this power");
+            return c_make(0.0, 0.0);
+        }
+        return c_make(0.0, 0.0);
     }
-    if (base < 0.0 && floor(exp) != exp) {
-        set_error(p, CALCUS_ERR_MATH, col, "negative base with non-integer exponent");
-        return 0.0;
+    if (base.im == 0.0 && exp_val.im == 0.0 && base.re > 0.0) {
+        result = c_make(pow(base.re, exp_val.re), 0.0);
+    } else {
+        if (c_ln(base, &ln_base) != 0) {
+            set_error(p, CALCUS_ERR_MATH, col, "power domain error");
+            return c_make(0.0, 0.0);
+        }
+        result = c_exp(c_mul(exp_val, ln_base));
     }
-    result = pow(base, exp);
-    if (!isfinite(result)) {
+    if (!c_is_finite(result)) {
         set_error(p, CALCUS_ERR_MATH, col, "result is not finite");
-        return 0.0;
+        return c_make(0.0, 0.0);
     }
     return result;
 }
 
-static int lookup_constant(const char *name, double *out) {
+static int lookup_constant(const char *name, CalcusComplex *out) {
     size_t i;
     for (i = 0; i < sizeof(CONSTANTS) / sizeof(CONSTANTS[0]); i++) {
         if (strcmp(CONSTANTS[i].name, name) == 0) {
@@ -579,145 +706,165 @@ static int lookup_constant(const char *name, double *out) {
     return 0;
 }
 
-static double eval_node(Parser *p, const AstNode *node);
+static CalcusComplex eval_node(Parser *p, const AstNode *node);
 
-static double eval_call(Parser *p, const AstNode *node) {
+static CalcusComplex eval_call(Parser *p, const AstNode *node) {
     const char *name = node->data.call.name;
     size_t argc = node->data.call.arg_count;
-    double a, b;
+    CalcusComplex a, b, res;
+    double ra, rb;
 
     if (strcmp(name, "sqrt") == 0 || strcmp(name, "abs") == 0 || strcmp(name, "floor") == 0 ||
         strcmp(name, "ceil") == 0 || strcmp(name, "round") == 0 || strcmp(name, "ln") == 0 ||
-        strcmp(name, "log10") == 0 || strcmp(name, "exp") == 0) {
+        strcmp(name, "log10") == 0 || strcmp(name, "exp") == 0 || strcmp(name, "conj") == 0 ||
+        strcmp(name, "re") == 0 || strcmp(name, "im") == 0 || strcmp(name, "arg") == 0) {
         if (argc != 1) {
             set_error(p, CALCUS_ERR_PARSE, node->col, "function '%s' expects 1 argument", name);
-            return 0.0;
+            return c_make(0.0, 0.0);
         }
         a = eval_node(p, node->data.call.args[0]);
         if (p->status != CALCUS_OK) {
-            return 0.0;
+            return c_make(0.0, 0.0);
         }
         if (strcmp(name, "sqrt") == 0) {
-            if (a < 0.0) {
-                set_error(p, CALCUS_ERR_MATH, node->col, "sqrt domain error");
-                return 0.0;
-            }
-            return sqrt(a);
+            return c_sqrt(a);
         }
         if (strcmp(name, "abs") == 0) {
-            return fabs(a);
+            return c_make(c_abs(a), 0.0);
         }
-        if (strcmp(name, "floor") == 0) {
-            return floor(a);
+        if (strcmp(name, "conj") == 0) {
+            return c_conj(a);
         }
-        if (strcmp(name, "ceil") == 0) {
-            return ceil(a);
+        if (strcmp(name, "re") == 0) {
+            return c_make(a.re, 0.0);
         }
-        if (strcmp(name, "round") == 0) {
-            return round(a);
+        if (strcmp(name, "im") == 0) {
+            return c_make(a.im, 0.0);
+        }
+        if (strcmp(name, "arg") == 0) {
+            return c_make(c_arg(a), 0.0);
+        }
+        if (strcmp(name, "exp") == 0) {
+            return c_exp(a);
         }
         if (strcmp(name, "ln") == 0) {
-            if (a <= 0.0) {
+            if (c_ln(a, &res) != 0) {
                 set_error(p, CALCUS_ERR_MATH, node->col, "ln domain error");
-                return 0.0;
+                return c_make(0.0, 0.0);
             }
-            return log(a);
+            return res;
         }
         if (strcmp(name, "log10") == 0) {
-            if (a <= 0.0) {
+            if (c_ln(a, &res) != 0) {
                 set_error(p, CALCUS_ERR_MATH, node->col, "log10 domain error");
-                return 0.0;
+                return c_make(0.0, 0.0);
             }
-            return log10(a);
+            return c_make(res.re / CALCUS_LN10, res.im / CALCUS_LN10);
         }
-        return exp(a);
+        if (!require_real(p, node->col, a, name, &ra)) {
+            return c_make(0.0, 0.0);
+        }
+        if (strcmp(name, "floor") == 0) {
+            return c_make(floor(ra), 0.0);
+        }
+        if (strcmp(name, "ceil") == 0) {
+            return c_make(ceil(ra), 0.0);
+        }
+        return c_make(round(ra), 0.0);
     }
 
     if (strcmp(name, "min") == 0 || strcmp(name, "max") == 0 || strcmp(name, "pow") == 0) {
         if (argc != 2) {
             set_error(p, CALCUS_ERR_PARSE, node->col, "function '%s' expects 2 arguments", name);
-            return 0.0;
+            return c_make(0.0, 0.0);
         }
         a = eval_node(p, node->data.call.args[0]);
         if (p->status != CALCUS_OK) {
-            return 0.0;
+            return c_make(0.0, 0.0);
         }
         b = eval_node(p, node->data.call.args[1]);
         if (p->status != CALCUS_OK) {
-            return 0.0;
+            return c_make(0.0, 0.0);
         }
-        if (strcmp(name, "min") == 0) {
-            return (a < b) ? a : b;
+        if (strcmp(name, "pow") == 0) {
+            return eval_complex_pow(p, node->col, a, b);
         }
-        if (strcmp(name, "max") == 0) {
-            return (a > b) ? a : b;
+        if (!require_real(p, node->col, a, name, &ra) ||
+            !require_real(p, node->col, b, name, &rb)) {
+            return c_make(0.0, 0.0);
         }
-        return eval_real_pow(p, node->col, a, b);
+        return c_make((strcmp(name, "min") == 0) ? ((ra < rb) ? ra : rb) : ((ra > rb) ? ra : rb),
+                      0.0);
     }
 
     set_error(p, CALCUS_ERR_PARSE, node->col, "unknown function '%s'", name);
-    return 0.0;
+    return c_make(0.0, 0.0);
 }
 
-static double eval_node(Parser *p, const AstNode *node) {
-    double result = 0.0;
+static CalcusComplex eval_node(Parser *p, const AstNode *node) {
+    CalcusComplex result = c_make(0.0, 0.0);
     if (p->status != CALCUS_OK || node == NULL) {
-        return 0.0;
+        return result;
     }
     switch (node->kind) {
-    case AST_NUMBER:
-        return node->data.number;
+    case AST_COMPLEX:
+        return node->data.value;
     case AST_IDENT:
         if (!lookup_constant(node->data.ident, &result)) {
             set_error(p, CALCUS_ERR_PARSE, node->col, "unknown identifier '%s'", node->data.ident);
-            return 0.0;
+            return c_make(0.0, 0.0);
         }
         return result;
     case AST_UNARY:
         result = eval_node(p, node->data.unary.operand);
         if (p->status != CALCUS_OK) {
-            return 0.0;
+            return c_make(0.0, 0.0);
         }
-        return (node->data.unary.op == TOK_MINUS) ? -result : result;
+        return (node->data.unary.op == TOK_MINUS) ? c_neg(result) : result;
     case AST_BINARY: {
-        double lhs = eval_node(p, node->data.binary.lhs);
-        double rhs;
+        CalcusComplex lhs = eval_node(p, node->data.binary.lhs);
+        CalcusComplex rhs;
         if (p->status != CALCUS_OK) {
-            return 0.0;
+            return c_make(0.0, 0.0);
         }
         rhs = eval_node(p, node->data.binary.rhs);
         if (p->status != CALCUS_OK) {
-            return 0.0;
+            return c_make(0.0, 0.0);
         }
         switch (node->data.binary.op) {
         case TOK_PLUS:
-            result = lhs + rhs;
+            result = c_add(lhs, rhs);
             break;
         case TOK_MINUS:
-            result = lhs - rhs;
+            result = c_sub(lhs, rhs);
             break;
         case TOK_STAR:
-            result = lhs * rhs;
+            result = c_mul(lhs, rhs);
             break;
         case TOK_SLASH:
-            if (rhs == 0.0) {
+            if (c_div(lhs, rhs, &result) != 0) {
                 set_error(p, CALCUS_ERR_MATH, node->col, "division by zero");
-                return 0.0;
+                return c_make(0.0, 0.0);
             }
-            result = lhs / rhs;
             break;
-        case TOK_PERCENT:
-            if (rhs == 0.0) {
+        case TOK_PERCENT: {
+            double ra, rb;
+            if (!require_real(p, node->col, lhs, "%", &ra) ||
+                !require_real(p, node->col, rhs, "%", &rb)) {
+                return c_make(0.0, 0.0);
+            }
+            if (rb == 0.0) {
                 set_error(p, CALCUS_ERR_MATH, node->col, "modulo by zero");
-                return 0.0;
+                return c_make(0.0, 0.0);
             }
-            result = fmod(lhs, rhs);
+            result = c_make(fmod(ra, rb), 0.0);
             break;
+        }
         case TOK_CARET:
-            return eval_real_pow(p, node->col, lhs, rhs);
+            return eval_complex_pow(p, node->col, lhs, rhs);
         default:
             set_error(p, CALCUS_ERR_PARSE, node->col, "invalid binary operator");
-            return 0.0;
+            return c_make(0.0, 0.0);
         }
         break;
     }
@@ -725,17 +872,17 @@ static double eval_node(Parser *p, const AstNode *node) {
         result = eval_call(p, node);
         break;
     }
-    if (p->status == CALCUS_OK && !isfinite(result)) {
+    if (p->status == CALCUS_OK && !c_is_finite(result)) {
         set_error(p, CALCUS_ERR_MATH, node->col, "result is not finite");
-        return 0.0;
+        return c_make(0.0, 0.0);
     }
     return result;
 }
 
-CalcusStatus calcus_eval(const char *expr, double *out, CalcusError *err) {
+CalcusStatus calcus_eval(const char *expr, CalcusComplex *out, CalcusError *err) {
     Parser p;
     AstNode *root;
-    double value;
+    CalcusComplex value;
 
     if (err != NULL) {
         err->col = 0;
@@ -778,11 +925,12 @@ CalcusStatus calcus_eval(const char *expr, double *out, CalcusError *err) {
     if (p.status != CALCUS_OK) {
         return p.status;
     }
-    if (!isfinite(value)) {
+    if (!c_is_finite(value)) {
         set_error(&p, CALCUS_ERR_MATH, 0, "result is not finite");
         return p.status;
     }
-    *out = (fabs(value) < CALCUS_ZERO_EPS) ? 0.0 : value;
+    out->re = snap_zero(value.re);
+    out->im = snap_zero(value.im);
     return CALCUS_OK;
 }
 
@@ -814,7 +962,8 @@ int calcus_format_real(double value, int precision, char *buf, size_t buf_cap) {
         precision = CALCUS_MAX_PRECISION;
     }
 
-    if (fabs(value) < CALCUS_ZERO_EPS) {
+    value = snap_zero(value);
+    if (value == 0.0) {
         if (buf_cap < 2) {
             return -1;
         }
@@ -869,6 +1018,57 @@ int calcus_format_real(double value, int precision, char *buf, size_t buf_cap) {
     }
 
     if (strlen(tmp) + 1 > buf_cap) {
+        return -1;
+    }
+    strcpy(buf, tmp);
+    return 0;
+}
+
+int calcus_format_complex(CalcusComplex value, int precision, char *buf, size_t buf_cap) {
+    char re_buf[128];
+    char im_buf[128];
+    char tmp[280];
+    double re;
+    double im;
+    int n;
+
+    if (buf == NULL || buf_cap == 0 || !c_is_finite(value)) {
+        return -1;
+    }
+    re = snap_zero(value.re);
+    im = snap_zero(value.im);
+
+    if (im == 0.0) {
+        return calcus_format_real(re, precision, buf, buf_cap);
+    }
+    if (re == 0.0) {
+        if (fabs(im - 1.0) < CALCUS_ZERO_EPS) {
+            n = snprintf(tmp, sizeof(tmp), "i");
+        } else if (fabs(im + 1.0) < CALCUS_ZERO_EPS) {
+            n = snprintf(tmp, sizeof(tmp), "-i");
+        } else {
+            if (calcus_format_real(im, precision, im_buf, sizeof(im_buf)) != 0) {
+                return -1;
+            }
+            n = snprintf(tmp, sizeof(tmp), "%si", im_buf);
+        }
+    } else {
+        double abs_im = fabs(im);
+        const char *sign = (im > 0.0) ? "+" : "-";
+        if (calcus_format_real(re, precision, re_buf, sizeof(re_buf)) != 0) {
+            return -1;
+        }
+        if (fabs(abs_im - 1.0) < CALCUS_ZERO_EPS) {
+            n = snprintf(tmp, sizeof(tmp), "%s %s i", re_buf, sign);
+        } else {
+            if (calcus_format_real(abs_im, precision, im_buf, sizeof(im_buf)) != 0) {
+                return -1;
+            }
+            n = snprintf(tmp, sizeof(tmp), "%s %s %si", re_buf, sign, im_buf);
+        }
+    }
+
+    if (n < 0 || (size_t)n >= sizeof(tmp) || (size_t)n + 1 > buf_cap) {
         return -1;
     }
     strcpy(buf, tmp);

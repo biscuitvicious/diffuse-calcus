@@ -9,6 +9,6 @@ make
 make test
 ```
 
-Stage: **3** — AST evaluation, right-associative exponentiation (`^`),
-constants (`pi`, `e`, `tau`), and real math functions with arity and domain
-validation.
+Stage: **4** — Full `CalcusComplex` value model across evaluation, arithmetic,
+elementary functions (`sqrt`, `abs`, `exp`, `ln`, `log10`, `^`), complex
+introspection (`conj`, `re`, `im`, `arg`), and canonical complex formatting.

@@ -35,9 +35,9 @@ int main(int argc, char **argv) {
     int expr_start = 1;
     int i;
     char *expr;
-    double value = 0.0;
+    CalcusComplex value = {0.0, 0.0};
     CalcusError err;
-    char out[128];
+    char out[280];
 
     for (i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--") == 0) {
@@ -74,7 +74,7 @@ int main(int argc, char **argv) {
     }
     free(expr);
 
-    if (calcus_format_real(value, CALCUS_DEFAULT_PRECISION, out, sizeof(out)) != 0) {
+    if (calcus_format_complex(value, CALCUS_DEFAULT_PRECISION, out, sizeof(out)) != 0) {
         fprintf(stderr, "error: failed to format result\n");
         return 1;
     }

@@ -21,12 +21,21 @@ typedef struct {
     char message[CALCUS_ERR_MSG_CAP];
 } CalcusError;
 
-/* Evaluate an arithmetic expression into *out.
+typedef struct {
+    double re;
+    double im;
+} CalcusComplex;
+
+/* Evaluate an arithmetic/complex expression into *out.
  * Populates *err on failure with a 1-based byte column (or 0 if unlocated). */
-CalcusStatus calcus_eval(const char *expr, double *out, CalcusError *err);
+CalcusStatus calcus_eval(const char *expr, CalcusComplex *out, CalcusError *err);
 
 /* Format a real value according to the canonical calcus specification.
  * Returns 0 on success, or -1 if the value is non-finite or buf is too small. */
 int calcus_format_real(double value, int precision, char *buf, size_t buf_cap);
+
+/* Format a complex value according to the canonical calcus specification.
+ * Returns 0 on success, or -1 if either component is non-finite or buf is too small. */
+int calcus_format_complex(CalcusComplex value, int precision, char *buf, size_t buf_cap);
 
 #endif /* CALCUS_H */
