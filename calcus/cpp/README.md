@@ -9,5 +9,6 @@ make
 make test
 ```
 
-Stage: **2** — Recursive-descent precedence layers (`+`, `-`, `*`, `/`, `%`,
-parentheses) with 1-based byte-column diagnostics.
+Stage: **3** — AST evaluation (`std::variant`), right-associative
+exponentiation (`^`), constants (`pi`, `e`, `tau`), and real math functions
+with arity and domain validation.

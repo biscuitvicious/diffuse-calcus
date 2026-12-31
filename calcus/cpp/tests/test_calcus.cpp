@@ -102,6 +102,34 @@ void test_eval_edges() {
     const auto sci = calcus::evaluate("1e2 + 2.5e-1 - .5");
     expect(sci.is_ok() && std::fabs(sci.value() - 99.75) < 1e-12,
            "scientific + leading-dot literal evaluation");
+
+    const auto unknown_id = calcus::evaluate("foo + 1");
+    expect(!unknown_id.is_ok() && unknown_id.error().col == 1,
+           "unknown identifier reports col 1");
+    const auto unknown_fn = calcus::evaluate("nope(1)");
+    expect(!unknown_fn.is_ok(), "unknown function must error");
+    const auto arity_bad = calcus::evaluate("sqrt(1, 2)");
+    expect(!arity_bad.is_ok(), "arity mismatch must error");
+    const auto arity_empty = calcus::evaluate("min()");
+    expect(!arity_empty.is_ok(), "zero args to min must error");
+
+    const auto zero_pow_zero = calcus::evaluate("0^0");
+    expect(zero_pow_zero.is_ok() && zero_pow_zero.value() == 1.0, "0^0 == 1");
+    const auto zero_pow_neg = calcus::evaluate("0^-2");
+    expect(!zero_pow_neg.is_ok(), "0^-2 must error");
+    const auto neg_pow_int = calcus::evaluate("(-2)^3");
+    expect(neg_pow_int.is_ok() && neg_pow_int.value() == -8.0, "(-2)^3 == -8");
+    const auto neg_pow_frac = calcus::evaluate("(-2)^0.5");
+    expect(!neg_pow_frac.is_ok(), "(-2)^0.5 must error in stage 3");
+    const auto log_zero = calcus::evaluate("ln(0)");
+    expect(!log_zero.is_ok(), "ln(0) must error");
+    const auto log10_neg = calcus::evaluate("log10(-1)");
+    expect(!log10_neg.is_ok(), "log10(-1) must error");
+    const auto round_half = calcus::evaluate("round(-2.5)");
+    expect(round_half.is_ok() && round_half.value() == -3.0,
+           "round(-2.5) half away from zero");
+    const auto exp_ovf = calcus::evaluate("exp(1000)");
+    expect(!exp_ovf.is_ok(), "exp overflow must error");
 }
 
 }  // namespace
