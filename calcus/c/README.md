@@ -9,5 +9,6 @@ make
 make test
 ```
 
-Stage: **2** — Operator precedence (`*`, `/`, `%`), parenthesized grouping,
-recursive-descent parsing, and 1-based byte-column error diagnostics.
+Stage: **3** — AST evaluation, right-associative exponentiation (`^`),
+constants (`pi`, `e`, `tau`), and real math functions with arity and domain
+validation.
