@@ -9,4 +9,4 @@ make
 make test
 ```
 
-Stage: **1** — Baseline addition and subtraction.
+Stage: **2** — Precedence, parentheses, and span diagnostics.

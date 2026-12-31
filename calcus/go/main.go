@@ -1,4 +1,4 @@
-// calcus is a command-line arithmetic expression calculator (Stage 1).
+// calcus is a command-line arithmetic expression calculator (Stage 2).
 package main
 
 import (
@@ -17,128 +17,288 @@ const (
 	fixedMax         = 1e12
 )
 
-// parser holds the input slice and current byte offset for Stage 1 scanning.
-type parser struct {
+// CalcError represents a lexical, syntax, or runtime error with an optional
+// 1-based byte column span.
+type CalcError struct {
+	Col int
+	Msg string
+}
+
+func (e *CalcError) Error() string {
+	if e.Col > 0 {
+		return fmt.Sprintf("error[col %d]: %s", e.Col, e.Msg)
+	}
+	return fmt.Sprintf("error: %s", e.Msg)
+}
+
+func errAt(col int, format string, args ...any) error {
+	return &CalcError{Col: col, Msg: fmt.Sprintf(format, args...)}
+}
+
+func errRuntime(format string, args ...any) error {
+	return &CalcError{Msg: fmt.Sprintf(format, args...)}
+}
+
+type tokenKind int
+
+const (
+	tokEOF tokenKind = iota
+	tokNumber
+	tokPlus
+	tokMinus
+	tokStar
+	tokSlash
+	tokPercent
+	tokLParen
+	tokRParen
+)
+
+type token struct {
+	kind   tokenKind
+	col    int
+	number float64
+	text   string
+}
+
+type lexer struct {
 	src string
 	pos int
 }
 
-func (p *parser) skipWS() {
-	for p.pos < len(p.src) {
-		switch p.src[p.pos] {
+func (l *lexer) skipWS() {
+	for l.pos < len(l.src) {
+		switch l.src[l.pos] {
 		case ' ', '\t', '\n', '\r':
-			p.pos++
+			l.pos++
 		default:
 			return
 		}
 	}
 }
 
-func (p *parser) parseNumber() (float64, error) {
-	start := p.pos
+func (l *lexer) next() (token, error) {
+	l.skipWS()
+	col := l.pos + 1
+	if l.pos >= len(l.src) {
+		return token{kind: tokEOF, col: col}, nil
+	}
+
+	b := l.src[l.pos]
+	switch b {
+	case '+':
+		l.pos++
+		return token{kind: tokPlus, col: col, text: "+"}, nil
+	case '-':
+		l.pos++
+		return token{kind: tokMinus, col: col, text: "-"}, nil
+	case '*':
+		l.pos++
+		return token{kind: tokStar, col: col, text: "*"}, nil
+	case '/':
+		l.pos++
+		return token{kind: tokSlash, col: col, text: "/"}, nil
+	case '%':
+		l.pos++
+		return token{kind: tokPercent, col: col, text: "%"}, nil
+	case '(':
+		l.pos++
+		return token{kind: tokLParen, col: col, text: "("}, nil
+	case ')':
+		l.pos++
+		return token{kind: tokRParen, col: col, text: ")"}, nil
+	}
+
+	if isDigit(b) || b == '.' {
+		return l.scanNumber(col)
+	}
+	return token{}, errAt(col, "unexpected character %q", b)
+}
+
+func (l *lexer) scanNumber(col int) (token, error) {
+	start := l.pos
 	hasDigits := false
 
-	for p.pos < len(p.src) && isDigit(p.src[p.pos]) {
-		p.pos++
+	for l.pos < len(l.src) && isDigit(l.src[l.pos]) {
+		l.pos++
 		hasDigits = true
 	}
-	if p.pos < len(p.src) && p.src[p.pos] == '.' {
-		p.pos++
-		for p.pos < len(p.src) && isDigit(p.src[p.pos]) {
-			p.pos++
+	if l.pos < len(l.src) && l.src[l.pos] == '.' {
+		l.pos++
+		for l.pos < len(l.src) && isDigit(l.src[l.pos]) {
+			l.pos++
 			hasDigits = true
 		}
 	}
 	if !hasDigits {
-		return 0, fmt.Errorf("expected number at column %d", start+1)
+		return token{}, errAt(col, "expected digits in number literal")
 	}
-	if p.pos < len(p.src) && (p.src[p.pos] == 'e' || p.src[p.pos] == 'E') {
-		p.pos++
-		if p.pos < len(p.src) && (p.src[p.pos] == '+' || p.src[p.pos] == '-') {
-			p.pos++
+	if l.pos < len(l.src) && (l.src[l.pos] == 'e' || l.src[l.pos] == 'E') {
+		l.pos++
+		if l.pos < len(l.src) && (l.src[l.pos] == '+' || l.src[l.pos] == '-') {
+			l.pos++
 		}
-		expStart := p.pos
-		for p.pos < len(p.src) && isDigit(p.src[p.pos]) {
-			p.pos++
+		expStart := l.pos
+		for l.pos < len(l.src) && isDigit(l.src[l.pos]) {
+			l.pos++
 		}
-		if p.pos == expStart {
-			return 0, fmt.Errorf("invalid exponent at column %d", expStart+1)
+		if l.pos == expStart {
+			return token{}, errAt(expStart+1, "invalid exponent in number literal")
 		}
 	}
 
-	val, err := strconv.ParseFloat(p.src[start:p.pos], 64)
+	raw := l.src[start:l.pos]
+	val, err := strconv.ParseFloat(raw, 64)
 	if err != nil {
 		if errors.Is(err, strconv.ErrRange) {
-			return 0, fmt.Errorf("number out of range")
+			return token{}, errAt(col, "number literal out of range")
 		}
-		return 0, fmt.Errorf("invalid number at column %d", start+1)
+		return token{}, errAt(col, "invalid number literal %q", raw)
 	}
-	return val, nil
+	return token{kind: tokNumber, col: col, number: val, text: raw}, nil
+}
+
+type parser struct {
+	lex lexer
+	cur token
+}
+
+func newParser(src string) (*parser, error) {
+	p := &parser{lex: lexer{src: src}}
+	if err := p.advance(); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+func (p *parser) advance() error {
+	tok, err := p.lex.next()
+	if err != nil {
+		return err
+	}
+	p.cur = tok
+	return nil
+}
+
+func (p *parser) parseExpr() (float64, error) {
+	left, err := p.parseTerm()
+	if err != nil {
+		return 0, err
+	}
+	for p.cur.kind == tokPlus || p.cur.kind == tokMinus {
+		op := p.cur.kind
+		if err := p.advance(); err != nil {
+			return 0, err
+		}
+		right, err := p.parseTerm()
+		if err != nil {
+			return 0, err
+		}
+		if op == tokPlus {
+			left += right
+		} else {
+			left -= right
+		}
+	}
+	return left, nil
+}
+
+func (p *parser) parseTerm() (float64, error) {
+	left, err := p.parseUnary()
+	if err != nil {
+		return 0, err
+	}
+	for p.cur.kind == tokStar || p.cur.kind == tokSlash || p.cur.kind == tokPercent {
+		opTok := p.cur
+		if err := p.advance(); err != nil {
+			return 0, err
+		}
+		right, err := p.parseUnary()
+		if err != nil {
+			return 0, err
+		}
+		switch opTok.kind {
+		case tokStar:
+			left *= right
+		case tokSlash:
+			if right == 0 {
+				return 0, errAt(opTok.col, "division by zero")
+			}
+			left /= right
+		case tokPercent:
+			if right == 0 {
+				return 0, errAt(opTok.col, "modulo by zero")
+			}
+			left = math.Mod(left, right)
+		}
+	}
+	return left, nil
 }
 
 func (p *parser) parseUnary() (float64, error) {
-	p.skipWS()
-	if p.pos >= len(p.src) {
-		return 0, fmt.Errorf("unexpected end of expression at column %d", p.pos+1)
-	}
-	switch p.src[p.pos] {
-	case '+':
-		p.pos++
+	switch p.cur.kind {
+	case tokPlus:
+		if err := p.advance(); err != nil {
+			return 0, err
+		}
 		return p.parseUnary()
-	case '-':
-		p.pos++
+	case tokMinus:
+		if err := p.advance(); err != nil {
+			return 0, err
+		}
 		v, err := p.parseUnary()
 		if err != nil {
 			return 0, err
 		}
 		return -v, nil
 	default:
-		if isDigit(p.src[p.pos]) || p.src[p.pos] == '.' {
-			return p.parseNumber()
-		}
-		return 0, fmt.Errorf("unexpected character %q at column %d", p.src[p.pos], p.pos+1)
+		return p.parsePrimary()
 	}
 }
 
-func (p *parser) parseExpr() (float64, error) {
-	left, err := p.parseUnary()
-	if err != nil {
-		return 0, err
-	}
-	for {
-		p.skipWS()
-		if p.pos >= len(p.src) {
-			return left, nil
+func (p *parser) parsePrimary() (float64, error) {
+	tok := p.cur
+	switch tok.kind {
+	case tokNumber:
+		if err := p.advance(); err != nil {
+			return 0, err
 		}
-		op := p.src[p.pos]
-		if op != '+' && op != '-' {
-			return left, nil
+		return tok.number, nil
+	case tokLParen:
+		if err := p.advance(); err != nil {
+			return 0, err
 		}
-		p.pos++
-		right, err := p.parseUnary()
+		val, err := p.parseExpr()
 		if err != nil {
 			return 0, err
 		}
-		if op == '+' {
-			left += right
-		} else {
-			left -= right
+		if p.cur.kind != tokRParen {
+			return 0, errAt(p.cur.col, "expected ')' to match '(' at column %d", tok.col)
 		}
+		if err := p.advance(); err != nil {
+			return 0, err
+		}
+		return val, nil
+	case tokEOF:
+		return 0, errAt(tok.col, "unexpected end of expression")
+	default:
+		return 0, errAt(tok.col, "unexpected token %q", tok.text)
 	}
 }
 
 func evaluate(expr string) (float64, error) {
-	p := parser{src: expr}
+	p, err := newParser(expr)
+	if err != nil {
+		return 0, err
+	}
 	val, err := p.parseExpr()
 	if err != nil {
 		return 0, err
 	}
-	p.skipWS()
-	if p.pos < len(p.src) {
-		return 0, fmt.Errorf("unexpected character %q at column %d", p.src[p.pos], p.pos+1)
+	if p.cur.kind != tokEOF {
+		return 0, errAt(p.cur.col, "unexpected token %q", p.cur.text)
 	}
 	if math.IsNaN(val) || math.IsInf(val, 0) {
-		return 0, fmt.Errorf("result is not finite")
+		return 0, errRuntime("result is not finite")
 	}
 	return val, nil
 }
@@ -223,7 +383,7 @@ func run(args []string) (string, int, string) {
 	}
 	val, err := evaluate(expr)
 	if err != nil {
-		return "", 1, fmt.Sprintf("error: %s\n", err)
+		return "", 1, err.Error() + "\n"
 	}
 	return formatReal(val, defaultPrecision) + "\n", 0, ""
 }
