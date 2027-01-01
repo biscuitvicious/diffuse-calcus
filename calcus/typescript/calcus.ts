@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** calcus - command-line arithmetic calculator (Stage 3). */
+/** calcus - command-line arithmetic calculator (Stage 4). */
 
 import { pathToFileURL } from "node:url";
 
@@ -22,8 +22,106 @@ export class CalcError extends Error {
   }
 }
 
+export function clearNegZero(x: number): number {
+  return x === 0 ? 0 : x;
+}
+
+export function snapZero(x: number): number {
+  return Math.abs(x) < ZERO_SNAP ? 0 : x;
+}
+
+export class Complex {
+  readonly re: number;
+  readonly im: number;
+
+  constructor(re: number, im: number = 0) {
+    this.re = clearNegZero(re);
+    this.im = clearNegZero(im);
+  }
+
+  static real(x: number): Complex {
+    return new Complex(x, 0);
+  }
+
+  static imag(y: number): Complex {
+    return new Complex(0, y);
+  }
+
+  get isReal(): boolean {
+    return Math.abs(this.im) < ZERO_SNAP;
+  }
+
+  snapped(): Complex {
+    return new Complex(snapZero(this.re), snapZero(this.im));
+  }
+
+  pos(): Complex {
+    return new Complex(this.re, this.im);
+  }
+
+  neg(): Complex {
+    return new Complex(-this.re, -this.im);
+  }
+
+  conj(): Complex {
+    return new Complex(this.re, -this.im);
+  }
+
+  add(other: Complex): Complex {
+    return new Complex(this.re + other.re, this.im + other.im);
+  }
+
+  sub(other: Complex): Complex {
+    return new Complex(this.re - other.re, this.im - other.im);
+  }
+
+  mul(other: Complex): Complex {
+    return new Complex(
+      this.re * other.re - this.im * other.im,
+      this.re * other.im + this.im * other.re,
+    );
+  }
+
+  /** Smith's scaled complex division to avoid intermediate overflow. */
+  div(other: Complex): Complex {
+    if (other.re === 0 && other.im === 0) {
+      throw new RangeError("division by zero");
+    }
+    if (Math.abs(other.re) >= Math.abs(other.im)) {
+      const r = other.im / other.re;
+      const denom = other.re + other.im * r;
+      return new Complex(
+        (this.re + this.im * r) / denom,
+        (this.im - this.re * r) / denom,
+      );
+    }
+    const r = other.re / other.im;
+    const denom = other.im + other.re * r;
+    return new Complex(
+      (this.re * r + this.im) / denom,
+      (this.im * r - this.re) / denom,
+    );
+  }
+}
+
+function requireFinite(value: Complex, col?: number): Complex {
+  if (!Number.isFinite(value.re) || !Number.isFinite(value.im)) {
+    throw new CalcError("non-finite result", col);
+  }
+  return value;
+}
+
+function requireReal(value: Complex, opName: string, col?: number): number {
+  requireFinite(value, col);
+  if (!value.isReal) {
+    throw new CalcError(`${opName} requires a real value`, col);
+  }
+  return clearNegZero(value.re);
+}
+
 export type TokenKind =
   | "number"
+  | "imag"
   | "ident"
   | "plus"
   | "minus"
@@ -134,6 +232,14 @@ export class Lexer {
         throw new CalcError("invalid exponent in number literal", col);
       }
     }
+    if (this.#peek() === "i") {
+      const next = this.#text[this.#pos + 1] ?? "";
+      if (next === "" || !isIdentCont(next)) {
+        const numText = this.#text.slice(start, this.#pos);
+        this.advanceChar();
+        return { kind: "imag", text: numText, col };
+      }
+    }
     return { kind: "number", text: this.#text.slice(start, this.#pos), col };
   }
 
@@ -177,6 +283,12 @@ export interface NumberLit {
   readonly col: number;
 }
 
+export interface ImagLit {
+  readonly kind: "imag";
+  readonly value: number;
+  readonly col: number;
+}
+
 export interface IdentRef {
   readonly kind: "ident";
   readonly name: string;
@@ -205,44 +317,80 @@ export interface CallExpr {
   readonly col: number;
 }
 
-export type Expr = NumberLit | IdentRef | UnaryOp | BinaryOp | CallExpr;
-
-export function snapZero(x: number): number {
-  return Math.abs(x) < ZERO_SNAP ? 0 : x;
-}
-
-function requireFinite(value: number, col?: number): number {
-  if (!Number.isFinite(value)) {
-    throw new CalcError("non-finite result", col);
-  }
-  return value;
-}
+export type Expr =
+  | NumberLit
+  | ImagLit
+  | IdentRef
+  | UnaryOp
+  | BinaryOp
+  | CallExpr;
 
 function roundHalfAway(x: number): number {
   return x >= 0 ? Math.floor(x + 0.5) : Math.ceil(x - 0.5);
 }
 
-function powReal(base: number, exp: number, col: number): number {
-  if (base === 0) {
-    if (exp === 0) {
-      return 1;
-    }
-    if (exp < 0) {
-      throw new CalcError("0 cannot be raised to a negative power", col);
-    }
-    return 0;
+function sqrtComplex(z: Complex, col: number): Complex {
+  if (z.isReal && z.re >= 0) {
+    return Complex.real(Math.sqrt(z.re));
   }
-  if (base < 0 && !Number.isInteger(exp)) {
-    throw new CalcError("negative base with non-integer exponent", col);
+  const r = Math.hypot(z.re, z.im);
+  const re = Math.sqrt(Math.max(0, (r + z.re) / 2));
+  const imMag = Math.sqrt(Math.max(0, (r - z.re) / 2));
+  const im = z.im < 0 ? -imMag : imMag;
+  return requireFinite(new Complex(re, im), col);
+}
+
+function expComplex(z: Complex, col: number): Complex {
+  const mag = Math.exp(z.re);
+  return requireFinite(
+    new Complex(mag * Math.cos(z.im), mag * Math.sin(z.im)),
+    col,
+  );
+}
+
+function lnComplex(z: Complex, col: number): Complex {
+  if (z.re === 0 && z.im === 0) {
+    throw new CalcError("ln domain error: input cannot be zero", col);
   }
-  return requireFinite(Math.pow(base, exp), col);
+  return requireFinite(
+    new Complex(Math.log(Math.hypot(z.re, z.im)), Math.atan2(z.im, z.re)),
+    col,
+  );
+}
+
+function log10Complex(z: Complex, col: number): Complex {
+  if (z.re === 0 && z.im === 0) {
+    throw new CalcError("log10 domain error: input cannot be zero", col);
+  }
+  return requireFinite(lnComplex(z, col).div(Complex.real(Math.LN10)), col);
+}
+
+function powComplex(base: Complex, exp: Complex, col: number): Complex {
+  if (base.re === 0 && base.im === 0) {
+    if (exp.re === 0 && exp.im === 0) {
+      return Complex.real(1);
+    }
+    if (exp.re < 0 || (exp.re === 0 && exp.im !== 0)) {
+      throw new CalcError(
+        "0 cannot be raised to a negative or imaginary power",
+        col,
+      );
+    }
+    return Complex.real(0);
+  }
+  if (base.isReal && exp.isReal && (base.re > 0 || Number.isInteger(exp.re))) {
+    return requireFinite(Complex.real(Math.pow(base.re, exp.re)), col);
+  }
+  return expComplex(exp.mul(lnComplex(base, col)), col);
 }
 
 export function formatReal(
   value: number,
   precision: number = DEFAULT_PRECISION,
 ): string {
-  requireFinite(value);
+  if (!Number.isFinite(value)) {
+    throw new CalcError("non-finite result");
+  }
   const x = snapZero(value);
   if (x === 0) {
     return "0";
@@ -262,6 +410,30 @@ export function formatReal(
   const sign = rawExp.startsWith("-") ? "-" : "";
   const digits = rawExp.slice(1).replace(/^0+/, "") || "0";
   return `${mantissa}e${sign}${digits}`;
+}
+
+export function formatComplex(
+  value: Complex,
+  precision: number = DEFAULT_PRECISION,
+): string {
+  requireFinite(value);
+  const z = value.snapped();
+  if (z.im === 0) {
+    return formatReal(z.re, precision);
+  }
+  if (z.re === 0) {
+    if (Math.abs(z.im - 1) < ZERO_SNAP) {
+      return "i";
+    }
+    if (Math.abs(z.im + 1) < ZERO_SNAP) {
+      return "-i";
+    }
+    return `${formatReal(z.im, precision)}i`;
+  }
+  const sign = z.im > 0 ? "+" : "-";
+  const aim = Math.abs(z.im);
+  const mag = Math.abs(aim - 1) < ZERO_SNAP ? "i" : `${formatReal(aim, precision)}i`;
+  return `${formatReal(z.re, precision)} ${sign} ${mag}`;
 }
 
 class Parser {
@@ -364,13 +536,13 @@ class Parser {
 
   #parsePrimary(): Expr {
     const tok = this.#peek();
-    if (tok.kind === "number") {
+    if (tok.kind === "number" || tok.kind === "imag") {
       this.#advance();
-      return {
-        kind: "number",
-        value: requireFinite(Number(tok.text), tok.col),
-        col: tok.col,
-      };
+      const value = Number(tok.text);
+      if (!Number.isFinite(value)) {
+        throw new CalcError(`non-finite ${tok.kind} literal`, tok.col);
+      }
+      return { kind: tok.kind, value, col: tok.col };
     }
     if (tok.kind === "ident") {
       this.#advance();
@@ -401,13 +573,14 @@ class Parser {
   }
 }
 
-const CONSTANTS: Readonly<Record<string, number>> = {
-  pi: Math.PI,
-  e: Math.E,
-  tau: Math.PI * 2,
+const CONSTANTS: Readonly<Record<string, Complex>> = {
+  pi: Complex.real(Math.PI),
+  e: Complex.real(Math.E),
+  tau: Complex.real(Math.PI * 2),
+  i: Complex.imag(1),
 };
 
-function evalCall(expr: CallExpr): number {
+function evalCall(expr: CallExpr): Complex {
   const { name, col } = expr;
   const args = expr.args.map((arg) => evalExpr(arg));
   switch (name) {
@@ -418,45 +591,30 @@ function evalCall(expr: CallExpr): number {
     case "round":
     case "ln":
     case "log10":
-    case "exp": {
+    case "exp":
+    case "conj":
+    case "re":
+    case "im":
+    case "arg": {
       if (args.length !== 1) {
         throw new CalcError(
           `function '${name}' expects 1 argument, got ${args.length}`,
           col,
         );
       }
-      const x = args[0] ?? 0;
-      if (name === "sqrt") {
-        if (x < 0) {
-          throw new CalcError("sqrt domain error: negative input", col);
-        }
-        return Math.sqrt(x);
-      }
-      if (name === "abs") {
-        return Math.abs(x);
-      }
-      if (name === "floor") {
-        return Math.floor(x);
-      }
-      if (name === "ceil") {
-        return Math.ceil(x);
-      }
-      if (name === "round") {
-        return roundHalfAway(x);
-      }
-      if (name === "ln") {
-        if (x <= 0) {
-          throw new CalcError("ln domain error: input must be positive", col);
-        }
-        return Math.log(x);
-      }
-      if (name === "log10") {
-        if (x <= 0) {
-          throw new CalcError("log10 domain error: input must be positive", col);
-        }
-        return Math.log10(x);
-      }
-      return requireFinite(Math.exp(x), col);
+      const z = args[0] ?? Complex.real(0);
+      if (name === "sqrt") return sqrtComplex(z, col);
+      if (name === "abs") return Complex.real(Math.hypot(z.re, z.im));
+      if (name === "floor") return Complex.real(Math.floor(requireReal(z, name, col)));
+      if (name === "ceil") return Complex.real(Math.ceil(requireReal(z, name, col)));
+      if (name === "round") return Complex.real(roundHalfAway(requireReal(z, name, col)));
+      if (name === "ln") return lnComplex(z, col);
+      if (name === "log10") return log10Complex(z, col);
+      if (name === "exp") return expComplex(z, col);
+      if (name === "conj") return z.conj();
+      if (name === "re") return Complex.real(z.re);
+      if (name === "im") return Complex.real(z.im);
+      return Complex.real(Math.atan2(z.im, z.re));
     }
     case "min":
     case "max":
@@ -467,25 +625,31 @@ function evalCall(expr: CallExpr): number {
           col,
         );
       }
-      const a = args[0] ?? 0;
-      const b = args[1] ?? 0;
+      const a = args[0] ?? Complex.real(0);
+      const b = args[1] ?? Complex.real(0);
       if (name === "min") {
-        return Math.min(a, b);
+        return Complex.real(
+          Math.min(requireReal(a, name, col), requireReal(b, name, col)),
+        );
       }
       if (name === "max") {
-        return Math.max(a, b);
+        return Complex.real(
+          Math.max(requireReal(a, name, col), requireReal(b, name, col)),
+        );
       }
-      return powReal(a, b, col);
+      return powComplex(a, b, col);
     }
     default:
       throw new CalcError(`unknown function '${name}'`, col);
   }
 }
 
-export function evalExpr(expr: Expr): number {
+export function evalExpr(expr: Expr): Complex {
   switch (expr.kind) {
     case "number":
-      return expr.value;
+      return Complex.real(expr.value);
+    case "imag":
+      return Complex.imag(expr.value);
     case "ident": {
       const val = CONSTANTS[expr.name];
       if (val === undefined) {
@@ -495,30 +659,34 @@ export function evalExpr(expr: Expr): number {
     }
     case "unary": {
       const val = evalExpr(expr.operand);
-      return expr.op === "+" ? val : -val;
+      return expr.op === "+" ? val.pos() : val.neg();
     }
     case "binary": {
       const a = evalExpr(expr.left);
       const b = evalExpr(expr.right);
       switch (expr.op) {
         case "+":
-          return requireFinite(a + b, expr.col);
+          return requireFinite(a.add(b), expr.col);
         case "-":
-          return requireFinite(a - b, expr.col);
+          return requireFinite(a.sub(b), expr.col);
         case "*":
-          return requireFinite(a * b, expr.col);
+          return requireFinite(a.mul(b), expr.col);
         case "/":
-          if (b === 0) {
+          try {
+            return requireFinite(a.div(b), expr.col);
+          } catch {
             throw new CalcError("division by zero", expr.col);
           }
-          return requireFinite(a / b, expr.col);
-        case "%":
-          if (b === 0) {
+        case "%": {
+          const ra = requireReal(a, "%", expr.col);
+          const rb = requireReal(b, "%", expr.col);
+          if (rb === 0) {
             throw new CalcError("modulo by zero", expr.col);
           }
-          return requireFinite(a % b, expr.col);
+          return requireFinite(Complex.real(ra % rb), expr.col);
+        }
         case "^":
-          return powReal(a, b, expr.col);
+          return powComplex(a, b, expr.col);
       }
     }
     case "call":
@@ -526,7 +694,7 @@ export function evalExpr(expr: Expr): number {
   }
 }
 
-export function evaluate(expr: string): number {
+export function evaluate(expr: string): Complex {
   const ast = new Parser(new Lexer(expr).tokenize()).parseAll();
   return requireFinite(evalExpr(ast));
 }
@@ -582,7 +750,7 @@ export function main(
     return 2;
   }
   try {
-    streams.stdout(`${formatReal(evaluate(expr))}\n`);
+    streams.stdout(`${formatComplex(evaluate(expr))}\n`);
     return 0;
   } catch (err) {
     if (err instanceof CalcError) {

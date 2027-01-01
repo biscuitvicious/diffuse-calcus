@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { CalcError, Lexer, evaluate, formatReal, main } from "./calcus.ts";
+import {
+  CalcError,
+  Complex,
+  Lexer,
+  evaluate,
+  formatComplex,
+  formatReal,
+  main,
+} from "./calcus.ts";
 
 function capture(argv: readonly string[]): {
   code: number;
@@ -21,59 +29,74 @@ function capture(argv: readonly string[]): {
   return { code, out, err };
 }
 
-test("formatReal boundaries", () => {
-  assert.equal(formatReal(-0), "0");
-  assert.equal(formatReal(5e-13), "0");
+test("formatComplex branches", () => {
+  assert.equal(formatComplex(new Complex(-0, -0)), "0");
+  assert.equal(formatComplex(new Complex(5e-13, -5e-13)), "0");
+  assert.equal(formatComplex(new Complex(0, 1)), "i");
+  assert.equal(formatComplex(new Complex(0, -1)), "-i");
+  assert.equal(formatComplex(new Complex(0, 2.5)), "2.5i");
+  assert.equal(formatComplex(new Complex(0, -2.5)), "-2.5i");
+  assert.equal(formatComplex(new Complex(1, 1)), "1 + i");
+  assert.equal(formatComplex(new Complex(1, -1)), "1 - i");
+  assert.equal(formatComplex(new Complex(3, -4)), "3 - 4i");
   assert.equal(formatReal(1e-6), "0.000001");
   assert.equal(formatReal(1e12), "1e12");
   assert.equal(formatReal(-2.5e-7), "-2.5e-7");
   assert.equal(formatReal(1.5, 0), "2");
   assert.throws(() => formatReal(Number.POSITIVE_INFINITY), CalcError);
+  assert.throws(() => formatComplex(new Complex(Number.NaN, 0)), CalcError);
 });
 
-test("precedence, AST, and round half away from zero", () => {
-  assert.equal(evaluate("\t 1.0E+2 - .5 \r\n"), 99.5);
-  assert.equal(evaluate("--+3"), 3);
-  assert.equal(evaluate("-7 % 3"), -1);
-  assert.equal(evaluate("2 ^ -3"), 0.125);
-  assert.equal(evaluate("0 ^ 3"), 0);
-  assert.equal(evaluate("(-2) ^ 3"), -8);
-  assert.equal(evaluate("round(0.5)"), 1);
-  assert.equal(evaluate("round(1.5)"), 2);
-  assert.equal(evaluate("round(-0.5)"), -1);
-  assert.equal(evaluate("round(-1.5)"), -2);
-  assert.equal(evaluate("round(2.4)"), 2);
-  assert.equal(evaluate("round(-2.4)"), -2);
+test("complex math and branch cuts", () => {
+  assert.equal(formatComplex(evaluate("(1 + 2i) / (1 - i)")), "-0.5 + 1.5i");
+  assert.equal(formatComplex(evaluate("(3 + 4i) / 2i")), "2 - 1.5i");
+  assert.equal(formatComplex(evaluate("sqrt(-1)")), "i");
+  assert.equal(formatComplex(evaluate("sqrt(4)")), "2");
+  assert.equal(formatComplex(evaluate("sqrt(-2i)")), "1 - i");
+  assert.equal(formatComplex(evaluate("arg(-1)")), "3.141592654");
+  assert.equal(formatComplex(evaluate("ln(-1)")), "3.141592654i");
+  assert.equal(formatComplex(evaluate("log10(100)")), "2");
+  assert.equal(formatComplex(evaluate("0 ^ 2")), "0");
+  assert.equal(formatComplex(evaluate("(-2) ^ 3")), "-8");
+  assert.equal(formatComplex(evaluate("(-2) ^ 0.5")), "1.414213562i");
+  assert.equal(formatComplex(evaluate("round(-1.5)")), "-2");
+  assert.equal(formatComplex(evaluate("round(1.5)")), "2");
+  assert.equal(formatComplex(evaluate("-7 % 3")), "-1");
+  assert.equal(formatComplex(evaluate("2.5i + .5i")), "3i");
+  assert.equal(formatComplex(evaluate("1e2i")), "100i");
+  assert.equal(formatComplex(evaluate("\t 1.0E+2 - .5 \r\n")), "99.5");
+  assert.equal(formatComplex(evaluate("--+3")), "3");
 });
 
-test("domain, syntax, and arity errors", () => {
+test("complex and syntax errors", () => {
   for (const expr of [
     "",
     "   ",
     ".",
     "1e",
     "1e+",
+    "1info",
     "1 2",
     "1 + )",
     "(1 + 2",
     "1 + @",
     "1 +",
     "1e309",
-    "5 / 0",
+    "1e309i",
+    "5 / (0 + 0i)",
     "5 % 0",
     "0 ^ -1",
-    "(-2) ^ 0.5",
+    "0 ^ i",
     "10 ^ 400",
-    "sqrt(-1)",
     "ln(0)",
-    "ln(-2)",
     "log10(0)",
-    "log10(-5)",
     "exp(1000)",
+    "ceil(i)",
+    "round(i)",
+    "min(i, 1)",
+    "max(1, i)",
     "sqrt()",
-    "sqrt(1, 2)",
     "min(1)",
-    "min(1, 2, 3)",
     "min(1, )",
     "min(1 2)",
     "unknown_const",

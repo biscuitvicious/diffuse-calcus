@@ -9,6 +9,7 @@ on Node.js 22+ following `../SPEC.md`.
 make test
 ```
 
-Stage: **3** — Explicit discriminated-union AST, right-associative
-exponentiation (`^`), constants (`pi`, `e`, `tau`), and real math functions
-with domain and arity validation.
+Stage: **4** — Full `Complex` value model with Smith's scaled division,
+imaginary literals, principal-branch complex elementary functions (`sqrt`,
+`abs`, `exp`, `ln`, `log10`, `^`), `conj`/`re`/`im`/`arg`, and canonical complex
+formatting.
