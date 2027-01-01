@@ -3,12 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>Meridian Observatory &mdash; Skywatching Almanac</title>
   <meta name="description" content="Field notes, transit timings, and seasonal observation logs from Meridian Observatory.">
   <link rel="alternate" type="application/atom+xml" title="Meridian Observatory Feed" href="feed.xml">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <a class="skip-link" href="#content">Skip to main content</a>
+
   <!-- Site masthead and primary navigation -->
   <header class="site-header">
     <div class="container header-inner">
@@ -21,7 +24,7 @@
       </div>
       <nav aria-label="Primary">
         <ul class="nav-list">
-          <li><a href="index.html">Journal</a></li>
+          <li><a href="index.html" aria-current="page">Journal</a></li>
           <li><a href="archive.html">Archive</a></li>
           <li><a href="feed.xml">Feed</a></li>
         </ul>
@@ -67,13 +70,28 @@
       </div>
 
       <div class="card-grid">
+        <article class="log-card" data-featured="true">
+          <figure class="card-figure">
+            <img src="assets/hero-dome.jpg" alt="Observatory dome illuminated faintly under winter Milky Way" width="1280" height="720">
+            <figcaption>Plate IV &mdash; Zero-cloud transparency window over the east ridge.</figcaption>
+          </figure>
+          <div class="card-body">
+            <p class="meta">Log 043 &middot; <time datetime="2027-01-01">1 January 2027</time></p>
+            <h3>New Year Meridian Run &amp; Dome Thermal Equilibrium</h3>
+            <p>
+              Pre-dawn ambient temperature settled at &minus;4&deg;C with negligible dome
+              currents. Drift-scan photometry across Auriga held flat to within 0.03 mag.
+            </p>
+          </div>
+        </article>
+
         <article class="log-card">
           <figure class="card-figure">
             <img src="assets/lunar-transit.png" alt="Waxing gibbous moon rising above dark ridges with brass astrolabe arcs" width="1200" height="900">
             <figcaption>Plate II &mdash; Terminator elevation at 84% lunar illumination.</figcaption>
           </figure>
           <div class="card-body">
-            <p class="meta">Log 042 &middot; Ridge Station</p>
+            <p class="meta">Log 042 &middot; <time datetime="2026-12-28">28 December 2026</time></p>
             <h3>Waxing Gibbous Lunar Transit &amp; Terminator Relief</h3>
             <p>
               At 84% illumination, oblique light along Sinus Iridum revealed crisp terrace
@@ -89,7 +107,7 @@
             <figcaption>Plate III &mdash; Wide-field sketch of dust and ion tail separation.</figcaption>
           </figure>
           <div class="card-body">
-            <p class="meta">Log 041 &middot; Refracting Dome East</p>
+            <p class="meta">Log 041 &middot; <time datetime="2026-12-21">21 December 2026</time></p>
             <h3>Northern Comet Apparition &amp; Ion Tail Separation</h3>
             <p>
               Low above the northern treeline, a pale teal ion tail diverged 14&deg; from
