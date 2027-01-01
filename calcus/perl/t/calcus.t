@@ -40,32 +40,45 @@ sub throws_calc_error ($code, $pattern, $col, $name) {
     }
 }
 
-# Canonical formatting edge cases.
+# Real & complex formatting.
 is(Calcus::format_real(-0.0), '0', 'negative zero formats as 0');
 is(Calcus::format_real(5e-13), '0', 'below ZERO_SNAP snaps to 0');
 is(Calcus::format_real(1e12), '1e12', 'scientific notation omits + sign');
 is(Calcus::format_real(2.5e-7), '2.5e-7', 'scientific notation strips leading zeros');
 is(Calcus::format_real(3.500, 3), '3.5', 'fixed notation strips trailing zeros');
+is(Calcus::format_complex(Calcus::Complex->new(0, 1)), 'i', 'unit imag formats as i');
+is(Calcus::format_complex(Calcus::Complex->new(0, -1)), '-i', 'neg unit imag formats as -i');
+is(Calcus::format_complex(Calcus::Complex->new(2, -1)), '2 - i', '2 - i formats cleanly');
+is(Calcus::format_complex(Calcus::Complex->new(0, 3)), '3i', 'pure imag 3i');
 
-# Stage 3 AST & domain error coverage.
-throws_calc_error(sub { Calcus::tokenize('1e999') }, qr/out of range/, 1, 'overflow literal column');
-throws_calc_error(sub { Calcus::eval_expression('1 / 0') }, qr/division by zero/, 3, 'division by zero');
-throws_calc_error(sub { Calcus::eval_expression('5 % 0') }, qr/modulo by zero/, 3, 'modulo by zero');
-throws_calc_error(sub { Calcus::eval_expression('0^-1') }, qr/negative power/, 2, 'zero to negative power');
-throws_calc_error(sub { Calcus::eval_expression('(-2)^0.5') }, qr/non-integer exponent/, 5, 'neg base non-int exp');
-throws_calc_error(sub { Calcus::eval_expression('sqrt(-1)') }, qr/negative number/, 1, 'sqrt negative');
-throws_calc_error(sub { Calcus::eval_expression('ln(0)') }, qr/non-positive/, 1, 'ln zero');
-throws_calc_error(sub { Calcus::eval_expression('log10(-2)') }, qr/non-positive/, 1, 'log10 negative');
+# Complex edge branches (Smith scaling, -0 normalization on arg).
+my $scaled = Calcus::Complex->new(1, 2)->div(Calcus::Complex->new(1, 3), 1);
+is(Calcus::format_complex($scaled, 4), '0.7 - 0.1i', 'Smith division |d| > |c|');
+is(Calcus::format_real(Calcus::Complex->new(-1, -0.0)->arg(), 4), '3.1416', 'arg(-1) is +pi');
+is(Calcus::Complex->new(0, 0)->modulus(), '0', 'modulus of zero is 0');
+is(Calcus::format_complex(Calcus::Complex->new(0, 0)->c_sqrt()), '0', 'sqrt(0) is 0');
+
+# Error paths.
+throws_calc_error(sub { Calcus::tokenize('1e999') }, qr/out of range/, 1, 'overflow literal');
+throws_calc_error(sub { Calcus::eval_expression('1 / 0') }, qr/division by zero/, 3, 'div by zero');
+throws_calc_error(sub { Calcus::eval_expression('5 % 0') }, qr/modulo by zero/, 3, 'mod by zero');
+throws_calc_error(sub { Calcus::eval_expression('i % 2') }, qr/requires a real value/, 3, 'complex modulo');
+throws_calc_error(sub { Calcus::eval_expression('floor(i)') }, qr/requires a real value/, 1, 'complex floor');
+throws_calc_error(sub { Calcus::eval_expression('min(1, i)') }, qr/requires a real value/, 1, 'complex min');
+throws_calc_error(sub { Calcus::eval_expression('0^-1') }, qr/raised to this exponent/, 2, '0^-1');
+throws_calc_error(sub { Calcus::eval_expression('0^i') }, qr/raised to this exponent/, 2, '0^i');
+throws_calc_error(sub { Calcus::eval_expression('ln(0)') }, qr/ln domain error/, 1, 'ln(0)');
+throws_calc_error(sub { Calcus::eval_expression('log10(0)') }, qr/log10 domain error/, 1, 'log10(0)');
 throws_calc_error(sub { Calcus::eval_expression('foo') }, qr/unknown identifier/, 1, 'unknown ident');
 throws_calc_error(sub { Calcus::eval_expression('bar(1)') }, qr/unknown function/, 1, 'unknown func');
-throws_calc_error(sub { Calcus::eval_expression('sqrt()') }, qr/expects 1 argument, got 0/, 1, 'arity 1');
-throws_calc_error(sub { Calcus::eval_expression('min(1)') }, qr/expects 2 arguments, got 1/, 1, 'arity 2');
-throws_calc_error(sub { Calcus::eval_expression('min(1, 2') }, qr/expected '\)'/, 9, 'missing call rparen');
+throws_calc_error(sub { Calcus::eval_expression('conj()') }, qr/expects 1 argument/, 1, 'arity 1');
+throws_calc_error(sub { Calcus::eval_expression('min(1)') }, qr/expects 2 arguments/, 1, 'arity 2');
+throws_calc_error(sub { Calcus::eval_expression('min(1, 2') }, qr/expected '\)'/, 9, 'missing rparen');
 throws_calc_error(sub { Calcus::eval_expression('()') }, qr/empty parentheses/, 1, 'empty parens');
 throws_calc_error(sub { Calcus::eval_expression('1 2') }, qr/unexpected token/, 3, 'trailing token');
 throws_calc_error(sub { Calcus::eval_expression('+') }, qr/expected expression/, 2, 'dangling unary');
-throws_calc_error(sub { Calcus::eval_expression("1 + \x{e9}") }, qr/unexpected character/, 5, 'non-ASCII byte col');
-throws_calc_error(sub { Calcus::eval_ast({ kind => 'bogus', col => 1 }) }, qr/invalid AST/, 1, 'invalid AST kind');
+throws_calc_error(sub { Calcus::eval_expression("1 + \x{e9}") }, qr/unexpected character/, 5, 'non-ASCII col');
+throws_calc_error(sub { Calcus::eval_ast({ kind => 'bogus', col => 1 }) }, qr/invalid AST/, 1, 'bad AST');
 throws_calc_error(
     sub {
         Calcus::eval_ast(
@@ -74,10 +87,9 @@ throws_calc_error(
     },
     qr/unsupported operator/,
     2,
-    'unsupported binary operator',
+    'unsupported operator',
 );
 
-# Non-located error formatting.
 is(Calcus::Error->new('non-finite result')->format_message(), 'error: non-finite result', 'unlocated error');
 
 say "1..$count";
