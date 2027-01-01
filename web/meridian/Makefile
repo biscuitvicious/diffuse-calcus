@@ -1,4 +1,4 @@
-STAGE = 1
+STAGE = 2
 PYTHON ?= python3
 PORT ?= 8080
 
