@@ -7,13 +7,13 @@ SCRIPT := ./calcus.js
 all: lint
 
 lint:
-	$(NODE) --check calcus.js calcus.test.js
+	$(NODE) --check calcus.js src/*.js tests/*.js
 
 unit:
-	$(NODE) --test calcus.test.js
+	$(NODE) --test tests/*.test.js
 
 acceptance:
-	$(PYTHON) ../harness/run_acceptance.py --stage 4 -- $(SCRIPT)
+	$(PYTHON) ../harness/run_acceptance.py --stage 5 -- $(SCRIPT)
 
 test: lint unit acceptance
 

@@ -5,14 +5,22 @@ standard library (no TypeScript build step, no third-party dependencies).
 
 ## Current stage
 
-Stage 4 — `Complex` scalar type with ES2022 private `#re`/`#im` fields,
-imaginary literals (`3i`, `i`), complex extensions for `sqrt`/`exp`/`ln`/
-`log10`/`pow`, and `conj`/`re`/`im`/`arg`.
+Stage 5 — full trigonometric and hyperbolic functions (real and complex),
+2-argument `atan2`, CLI flags (`--deg`, `--precision`, `--json`, `--help`,
+`--version`), and cohesive ESM module layout under `src/`.
+
+## Layout
+
+- `calcus.js` — thin executable entry point
+- `src/` — `errors.js`, `value.js`, `ast.js`, `lexer.js`, `parser.js`,
+  `math.js`, `eval.js`, `format.js`, `cli.js`, `index.js`
+- `tests/calcus.test.js` — complementary unit tests (`node --test`)
 
 ## Usage
 
 ```sh
-./calcus.js "2 + 3"
-./calcus.js -- -2+5
+./calcus.js --deg "sin(30)"
+./calcus.js --json "3 + 4i"
+./calcus.js --precision 4 "pi"
 make test
 ```
