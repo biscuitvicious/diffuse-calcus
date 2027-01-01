@@ -1,22 +1,167 @@
 #!/usr/bin/env node
-/** calcus - command-line arithmetic calculator (Stage 1). */
+/** calcus - command-line arithmetic calculator (Stage 2). */
 
 import { pathToFileURL } from "node:url";
 
 const ZERO_SNAP = 1e-12;
 const DEFAULT_PRECISION = 9;
 
+export class CalcError extends Error {
+  readonly col: number | undefined;
+
+  constructor(message: string, col?: number) {
+    super(message);
+    this.name = "CalcError";
+    this.col = col;
+  }
+
+  formatDiagnostic(): string {
+    return this.col !== undefined
+      ? `error[col ${this.col}]: ${this.message}`
+      : `error: ${this.message}`;
+  }
+}
+
+export type TokenKind =
+  | "number"
+  | "plus"
+  | "minus"
+  | "star"
+  | "slash"
+  | "percent"
+  | "lparen"
+  | "rparen"
+  | "eof";
+
+export interface Token {
+  readonly kind: TokenKind;
+  readonly text: string;
+  readonly col: number;
+}
+
+const SINGLE_CHAR_TOKENS: Readonly<Record<string, TokenKind>> = {
+  "+": "plus",
+  "-": "minus",
+  "*": "star",
+  "/": "slash",
+  "%": "percent",
+  "(": "lparen",
+  ")": "rparen",
+};
+
+function isDigit(ch: string): boolean {
+  return ch >= "0" && ch <= "9";
+}
+
+export class Lexer {
+  readonly #text: string;
+  #pos = 0;
+  #byteCol = 1;
+
+  constructor(text: string) {
+    this.#text = text;
+  }
+
+  get byteCol(): number {
+    return this.#byteCol;
+  }
+
+  advanceChar(): string {
+    const code = this.#text.codePointAt(this.#pos);
+    if (code === undefined) {
+      return "";
+    }
+    const ch = String.fromCodePoint(code);
+    this.#pos += ch.length;
+    this.#byteCol += Buffer.byteLength(ch, "utf8");
+    return ch;
+  }
+
+  #peek(): string {
+    return this.#text[this.#pos] ?? "";
+  }
+
+  #skipWs(): void {
+    while (this.#pos < this.#text.length) {
+      const ch = this.#peek();
+      if (ch !== " " && ch !== "\t" && ch !== "\n" && ch !== "\r") {
+        break;
+      }
+      this.advanceChar();
+    }
+  }
+
+  #scanDigits(): boolean {
+    let saw = false;
+    while (this.#pos < this.#text.length && isDigit(this.#peek())) {
+      saw = true;
+      this.advanceChar();
+    }
+    return saw;
+  }
+
+  #scanNumber(col: number): Token {
+    const start = this.#pos;
+    let sawDigits = this.#scanDigits();
+    if (this.#peek() === ".") {
+      this.advanceChar();
+      sawDigits = this.#scanDigits() || sawDigits;
+    }
+    if (!sawDigits) {
+      throw new CalcError("invalid number literal", col);
+    }
+    if (this.#peek() === "e" || this.#peek() === "E") {
+      this.advanceChar();
+      if (this.#peek() === "+" || this.#peek() === "-") {
+        this.advanceChar();
+      }
+      if (!this.#scanDigits()) {
+        throw new CalcError("invalid exponent in number literal", col);
+      }
+    }
+    return { kind: "number", text: this.#text.slice(start, this.#pos), col };
+  }
+
+  tokenize(): Token[] {
+    const tokens: Token[] = [];
+    while (true) {
+      this.#skipWs();
+      if (this.#pos >= this.#text.length) {
+        tokens.push({ kind: "eof", text: "", col: this.#byteCol });
+        return tokens;
+      }
+      const col = this.#byteCol;
+      const ch = this.#peek();
+      if (isDigit(ch) || ch === ".") {
+        tokens.push(this.#scanNumber(col));
+      } else {
+        const kind = SINGLE_CHAR_TOKENS[ch];
+        if (kind === undefined) {
+          throw new CalcError(`unexpected character '${ch}'`, col);
+        }
+        this.advanceChar();
+        tokens.push({ kind, text: ch, col });
+      }
+    }
+  }
+}
+
 export function snapZero(x: number): number {
   return Math.abs(x) < ZERO_SNAP ? 0 : x;
+}
+
+function requireFinite(value: number, col?: number): number {
+  if (!Number.isFinite(value)) {
+    throw new CalcError("non-finite result", col);
+  }
+  return value;
 }
 
 export function formatReal(
   value: number,
   precision: number = DEFAULT_PRECISION,
 ): string {
-  if (!Number.isFinite(value)) {
-    throw new Error("non-finite result");
-  }
+  requireFinite(value);
   const x = snapZero(value);
   if (x === 0) {
     return "0";
@@ -38,93 +183,110 @@ export function formatReal(
   return `${mantissa}e${sign}${digits}`;
 }
 
-function isDigit(ch: string): boolean {
-  return ch >= "0" && ch <= "9";
-}
+class Parser {
+  readonly #tokens: readonly Token[];
+  #pos = 0;
 
-function skipWs(expr: string, start: number): number {
-  let pos = start;
-  while (pos < expr.length) {
-    const ch = expr[pos];
-    if (ch !== " " && ch !== "\t" && ch !== "\n" && ch !== "\r") {
-      break;
-    }
-    pos += 1;
+  constructor(tokens: readonly Token[]) {
+    this.#tokens = tokens;
   }
-  return pos;
-}
 
-function scanNumber(expr: string, start: number): [number, number] {
-  let pos = start;
-  let sawDigits = false;
-  while (pos < expr.length && isDigit(expr[pos] ?? "")) {
-    sawDigits = true;
-    pos += 1;
+  #peek(): Token {
+    return this.#tokens[this.#pos] ?? { kind: "eof", text: "", col: 1 };
   }
-  if (pos < expr.length && expr[pos] === ".") {
-    pos += 1;
-    while (pos < expr.length && isDigit(expr[pos] ?? "")) {
-      sawDigits = true;
-      pos += 1;
-    }
-  }
-  if (!sawDigits) {
-    throw new Error(`expected number at column ${start + 1}`);
-  }
-  if (pos < expr.length && (expr[pos] === "e" || expr[pos] === "E")) {
-    pos += 1;
-    if (pos < expr.length && (expr[pos] === "+" || expr[pos] === "-")) {
-      pos += 1;
-    }
-    const expStart = pos;
-    while (pos < expr.length && isDigit(expr[pos] ?? "")) {
-      pos += 1;
-    }
-    if (pos === expStart) {
-      throw new Error(`invalid exponent at column ${start + 1}`);
-    }
-  }
-  return [Number(expr.slice(start, pos)), pos];
-}
 
-function parseUnary(expr: string, start: number): [number, number] {
-  const pos = skipWs(expr, start);
-  if (pos >= expr.length) {
-    throw new Error("unexpected end of expression");
+  #advance(): Token {
+    const tok = this.#peek();
+    this.#pos += 1;
+    return tok;
   }
-  const ch = expr[pos] ?? "";
-  if (ch === "+") {
-    return parseUnary(expr, pos + 1);
+
+  parseAll(): number {
+    if (this.#peek().kind === "eof") {
+      throw new CalcError("empty expression", this.#peek().col);
+    }
+    const val = this.#parseExpr();
+    const tok = this.#peek();
+    if (tok.kind !== "eof") {
+      throw new CalcError(`unexpected token '${tok.text}'`, tok.col);
+    }
+    return requireFinite(val);
   }
-  if (ch === "-") {
-    const [val, next] = parseUnary(expr, pos + 1);
-    return [-val, next];
+
+  #parseExpr(): number {
+    let left = this.#parseTerm();
+    while (this.#peek().kind === "plus" || this.#peek().kind === "minus") {
+      const op = this.#advance();
+      const right = this.#parseTerm();
+      left = op.kind === "plus" ? left + right : left - right;
+    }
+    return left;
   }
-  if (isDigit(ch) || ch === ".") {
-    return scanNumber(expr, pos);
+
+  #parseTerm(): number {
+    let left = this.#parseUnary();
+    while (
+      this.#peek().kind === "star" ||
+      this.#peek().kind === "slash" ||
+      this.#peek().kind === "percent"
+    ) {
+      const op = this.#advance();
+      const right = this.#parseUnary();
+      if (op.kind === "star") {
+        left *= right;
+      } else if (op.kind === "slash") {
+        if (right === 0) {
+          throw new CalcError("division by zero", op.col);
+        }
+        left /= right;
+      } else {
+        if (right === 0) {
+          throw new CalcError("modulo by zero", op.col);
+        }
+        left %= right;
+      }
+    }
+    return left;
   }
-  throw new Error(`unexpected character '${ch}' at column ${pos + 1}`);
+
+  #parseUnary(): number {
+    const tok = this.#peek();
+    if (tok.kind === "plus") {
+      this.#advance();
+      return this.#parseUnary();
+    }
+    if (tok.kind === "minus") {
+      this.#advance();
+      return -this.#parseUnary();
+    }
+    return this.#parsePrimary();
+  }
+
+  #parsePrimary(): number {
+    const tok = this.#peek();
+    if (tok.kind === "number") {
+      this.#advance();
+      return requireFinite(Number(tok.text), tok.col);
+    }
+    if (tok.kind === "lparen") {
+      this.#advance();
+      const val = this.#parseExpr();
+      const closing = this.#peek();
+      if (closing.kind !== "rparen") {
+        throw new CalcError("unmatched '('; expected ')'", closing.col);
+      }
+      this.#advance();
+      return val;
+    }
+    if (tok.kind === "eof") {
+      throw new CalcError("unexpected end of expression", tok.col);
+    }
+    throw new CalcError(`unexpected token '${tok.text}'`, tok.col);
+  }
 }
 
 export function evaluate(expr: string): number {
-  let [val, pos] = parseUnary(expr, 0);
-  while (true) {
-    pos = skipWs(expr, pos);
-    if (pos >= expr.length) {
-      break;
-    }
-    const op = expr[pos] ?? "";
-    if (op !== "+" && op !== "-") {
-      throw new Error(`unexpected character '${op}' at column ${pos + 1}`);
-    }
-    const [rhs, next] = parseUnary(expr, pos + 1);
-    val = op === "+" ? val + rhs : val - rhs;
-    pos = next;
-  }
-  if (!Number.isFinite(val)) {
-    throw new Error("non-finite result");
-  }
-  return val;
+  return new Parser(new Lexer(expr).tokenize()).parseAll();
 }
 
 class UsageError extends Error {}
@@ -181,8 +343,12 @@ export function main(
     streams.stdout(`${formatReal(evaluate(expr))}\n`);
     return 0;
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    streams.stderr(`error: ${msg}\n`);
+    if (err instanceof CalcError) {
+      streams.stderr(`${err.formatDiagnostic()}\n`);
+    } else {
+      const msg = err instanceof Error ? err.message : String(err);
+      streams.stderr(`error: ${msg}\n`);
+    }
     return 1;
   }
 }
