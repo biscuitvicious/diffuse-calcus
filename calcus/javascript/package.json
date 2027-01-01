@@ -1,0 +1,14 @@
+{
+  "name": "calcus",
+  "version": "0.1.0",
+  "description": "Command-line arithmetic and scientific expression calculator",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "calcus": "./calcus.js"
+  },
+  "scripts": {
+    "lint": "node --check calcus.js calcus.test.js",
+    "test": "node --test calcus.test.js"
+  }
+}
