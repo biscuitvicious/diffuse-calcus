@@ -1,8 +1,9 @@
-/* Meridian Observatory — Stage 2 design tokens and CSS Grid layout */
+/* Meridian Observatory — Stage 3 responsive layout, tables, and disclosure logs */
 
 :root {
   --surface-canvas: #f6f4ee;
   --surface-card: #fffdf8;
+  --surface-subtle: #ede9df;
   --ink-primary: #182032;
   --ink-secondary: #3a4559;
   --ink-muted: #5e6a80;
@@ -41,6 +42,11 @@ img {
 
 a {
   color: var(--accent-navy);
+  text-underline-offset: 0.18em;
+}
+
+a:hover {
+  color: var(--accent-gold);
 }
 
 .container {
@@ -103,14 +109,19 @@ a {
   text-decoration: none;
 }
 
-.hero {
-  display: grid;
-  gap: var(--space-lg);
+.hero,
+.page-intro {
   padding: var(--space-xl) 0 var(--space-lg);
   border-bottom: 1px solid var(--border-subtle);
 }
 
-.hero h1 {
+.hero {
+  display: grid;
+  gap: var(--space-lg);
+}
+
+.hero h1,
+.page-intro h1 {
   margin: 0.4rem 0 var(--space-sm);
   font-size: clamp(1.9rem, 4vw, 2.9rem);
   line-height: 1.15;
@@ -133,6 +144,30 @@ a {
   color: var(--ink-secondary);
 }
 
+.station-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-lg);
+  margin: var(--space-md) 0 0;
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--border-subtle);
+  font-family: var(--font-sans);
+}
+
+.station-stats dt {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-muted);
+}
+
+.station-stats dd {
+  margin: 0.15rem 0 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
 .hero-figure,
 .card-figure {
   margin: 0;
@@ -151,13 +186,34 @@ figcaption {
   color: var(--ink-muted);
 }
 
-.logs {
-  padding: var(--space-lg) 0 var(--space-xl);
+.logs,
+.archive-section {
+  padding: var(--space-lg) 0;
 }
 
-.logs h2 {
-  margin: 0 0 var(--space-md);
+.section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-md);
+}
+
+.section-heading h2,
+.archive-section h2 {
+  margin: 0 0 var(--space-sm);
   font-size: clamp(1.35rem, 2.5vw, 1.75rem);
+}
+
+.section-link {
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.section-link::after {
+  content: " \2192";
 }
 
 .card-grid {
@@ -202,10 +258,89 @@ figcaption {
   color: var(--accent-gold);
 }
 
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background-color: var(--surface-card);
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-sans);
+  font-size: 0.92rem;
+}
+
+.data-table th,
+.data-table td {
+  padding: 0.85rem 1rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.data-table thead th {
+  background-color: var(--surface-subtle);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-secondary);
+}
+
+.data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+details {
+  margin-bottom: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background-color: var(--surface-card);
+}
+
+summary {
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
 .site-footer {
+  margin-top: var(--space-lg);
   border-top: 1px solid var(--border-subtle);
   padding: var(--space-md) 0;
   font-family: var(--font-sans);
   font-size: 0.85rem;
   color: var(--ink-muted);
+}
+
+.footer-inner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+@media (max-width: 768px) {
+  .hero,
+  .page-intro {
+    padding: var(--space-lg) 0 var(--space-md);
+  }
+
+  .header-inner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .station-stats {
+    gap: var(--space-md);
+  }
+}
+
+@media (min-width: 1080px) {
+  .hero {
+    grid-template-columns: 1fr 1.15fr;
+    align-items: center;
+  }
 }
