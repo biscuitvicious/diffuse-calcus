@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 72" width="640" height="72">
+  <desc>Gradient band illustrating night, astronomical twilight (-18 degrees), and daylight phases.</desc>
   <style>
     /* Twilight phase bands */
     .label {

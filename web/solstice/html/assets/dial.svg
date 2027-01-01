@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <desc>Theme-adaptive solar elevation dial showing horizon line, sun path, and zenith marker.</desc>
   <style>
     /* Solar elevation dial (theme-adaptive) */
     :root {

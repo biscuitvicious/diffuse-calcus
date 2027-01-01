@@ -12,4 +12,4 @@ Single-page HTML5 solar clock and daylight calculator exercising inline CSS, emb
 
 ## Current stage
 
-Stage 3 — theme switcher (`light`/`dark`/`dusk`), OKLCH probe, JSON-LD, importmap, ES module, plain-text script, and twilight band SVG.
+Stage 4 — live filterable 6-station catalog, JSON/CSV export preview, focus row highlighting, and print styles.
