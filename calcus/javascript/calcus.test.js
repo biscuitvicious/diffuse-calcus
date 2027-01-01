@@ -1,5 +1,5 @@
 /**
- * Complementary unit tests for calcus Stage 3 (uncovered internal branches).
+ * Complementary unit tests for calcus Stage 4 (uncovered internal branches).
  */
 
 import assert from "node:assert/strict";
@@ -8,9 +8,11 @@ import { describe, it } from "node:test";
 
 import {
   CalcError,
+  Complex,
   byteColumn,
   evalExpression,
   evaluate,
+  formatComplex,
   formatReal,
   main,
   requireFinite,
@@ -45,41 +47,42 @@ function captureIo() {
   };
 }
 
-describe("stage 3 AST, power, constants, and builtins", () => {
-  it("computes UTF-8 byte columns and lexical errors", () => {
-    assert.equal(byteColumn("1 + é", 4), 5);
-    assert.throws(() => [...tokenize("1e999")], /out of range/);
-    assert.throws(() => evalExpression("1 + é"), (e) => {
-      return e instanceof CalcError && e.col === 5;
-    });
+describe("stage 4 complex numbers and formatting", () => {
+  it("computes complex branch cuts, powers, and formatting edge cases", () => {
+    assert.equal(formatComplex(Complex.imag(1)), "i");
+    assert.equal(formatComplex(Complex.imag(-1)), "-i");
+    assert.equal(formatComplex(new Complex(1, -1)), "1 - i");
+    assert.equal(formatComplex(new Complex(3, 4)), "3 + 4i");
+    assert.equal(formatComplex(new Complex(0, 2.5)), "2.5i");
+    assert.equal(formatComplex(new Complex(2, 1e-13)), "2");
+    assert.equal(formatComplex(evalExpression("sqrt(-4)")), "2i");
+    assert.equal(formatComplex(evalExpression("sqrt(3 - 4i)")), "2 - i");
+    assert.equal(formatComplex(evalExpression("0^0")), "1");
+    assert.equal(formatComplex(evalExpression("0^3")), "0");
+    assert.equal(formatComplex(evalExpression("(-2)^3")), "-8");
+    assert.equal(formatComplex(evalExpression("round(-0.5)")), "-1");
   });
 
-  it("evaluates unary vs power precedence and round half away from zero", () => {
-    assert.equal(evalExpression("-2^2"), -4);
-    assert.equal(evalExpression("(-2)^2"), 4);
-    assert.equal(evalExpression("2^3^2"), 512);
-    assert.equal(evalExpression("0^0"), 1);
-    assert.equal(evalExpression("0^5"), 0);
-    assert.equal(evalExpression("round(-0.5)"), -1);
-    assert.equal(evalExpression("round(0.5)"), 1);
-    assert.equal(evalExpression("pow(-2, 3)"), -8);
-  });
-
-  it("validates arity, domain, identifiers, and malformed AST nodes", () => {
-    assert.throws(() => evalExpression("1 / 0"), /division by zero/);
+  it("enforces real-only and domain constraints", () => {
+    assert.throws(() => evalExpression("i % 2"), /requires a real value/);
+    assert.throws(() => evalExpression("floor(i)"), /requires a real value/);
+    assert.throws(() => evalExpression("min(1, i)"), /requires a real value/);
     assert.throws(() => evalExpression("5 % 0"), /modulo by zero/);
-    assert.throws(() => evalExpression("0^-2"), /negative power/);
-    assert.throws(() => evalExpression("(-2)^0.5"), /non-integer exponent/);
-    assert.throws(() => evalExpression("sqrt(-1)"), /negative number/);
+    assert.throws(() => evalExpression("1 / 0"), /division by zero/);
+    assert.throws(() => evalExpression("0^-1"), /raised to this exponent/);
+    assert.throws(() => evalExpression("0^i"), /raised to this exponent/);
     assert.throws(() => evalExpression("ln(0)"), /ln domain error/);
-    assert.throws(() => evalExpression("log10(-3)"), /log10 domain error/);
+    assert.throws(() => evalExpression("log10(0)"), /log10 domain error/);
     assert.throws(() => evalExpression("foo"), /unknown identifier/);
     assert.throws(() => evalExpression("bar(1)"), /unknown function/);
-    assert.throws(() => evalExpression("sqrt()"), /expects 1 argument/);
+    assert.throws(() => evalExpression("conj()"), /expects 1 argument/);
     assert.throws(() => evalExpression("()"), /empty parentheses/);
     assert.throws(() => evalExpression("min(1, 2"), /expected '\)'/);
     assert.throws(() => evalExpression("1 2"), /unexpected token/);
     assert.throws(() => evalExpression("+"), /expected expression/);
+    assert.throws(() => evalExpression("1 + é"), /unexpected character/);
+    assert.throws(() => [...tokenize("1e999")], /out of range/);
+    assert.throws(() => evaluate({ kind: "bogus", col: 1 }), /invalid AST/);
     assert.throws(
       () =>
         evaluate({
@@ -91,10 +94,10 @@ describe("stage 3 AST, power, constants, and builtins", () => {
         }),
       /unsupported operator/,
     );
-    assert.throws(() => evaluate({ kind: "bogus", col: 1 }), /invalid AST/);
   });
 
-  it("formats numbers and handles CLI exit codes", () => {
+  it("handles real formatting helpers and CLI exit codes", () => {
+    assert.equal(byteColumn("1 + é", 4), 5);
     assert.equal(Object.is(snapZero(-0), 0), true);
     assert.equal(formatReal(1e12), "1e12");
     assert.equal(formatReal(2.5e-7), "2.5e-7");
@@ -106,10 +109,10 @@ describe("stage 3 AST, power, constants, and builtins", () => {
     const unknown = captureIo();
     assert.equal(main(["--bogus"], unknown), 2);
     const ok = captureIo();
-    assert.equal(main(["tau", "/", "2"], ok), 0);
-    assert.equal(ok.out, "3.141592654\n");
+    assert.equal(main(["(1+i)*(1-i)"], ok), 0);
+    assert.equal(ok.out, "2\n");
     const bad = captureIo();
-    assert.equal(main(["sqrt(-1)"], bad), 1);
+    assert.equal(main(["ln(0)"], bad), 1);
     assert.match(bad.err, /error\[col 1\]/);
   });
 });

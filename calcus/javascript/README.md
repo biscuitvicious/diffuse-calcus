@@ -5,9 +5,9 @@ standard library (no TypeScript build step, no third-party dependencies).
 
 ## Current stage
 
-Stage 3 — explicit frozen AST, right-associative exponentiation (`^`),
-constants (`pi`, `e`, `tau`), and real-valued built-in functions with arity
-and domain validation.
+Stage 4 — `Complex` scalar type with ES2022 private `#re`/`#im` fields,
+imaginary literals (`3i`, `i`), complex extensions for `sqrt`/`exp`/`ln`/
+`log10`/`pow`, and `conj`/`re`/`im`/`arg`.
 
 ## Usage
 
