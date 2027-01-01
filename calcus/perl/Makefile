@@ -7,14 +7,14 @@ SCRIPT := ./calcus.pl
 all: lint
 
 lint:
-	$(PERL) -c calcus.pl
-	$(PERL) -c t/calcus.t
+	$(PERL) -Ilib -c calcus.pl
+	for f in lib/Calcus/*.pm t/*.t; do $(PERL) -Ilib -c "$$f" || exit 1; done
 
 unit:
 	$(PERL) t/calcus.t
 
 acceptance:
-	$(PYTHON) ../harness/run_acceptance.py --stage 4 -- $(SCRIPT)
+	$(PYTHON) ../harness/run_acceptance.py --stage 5 -- $(SCRIPT)
 
 test: lint unit acceptance
 
