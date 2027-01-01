@@ -5,8 +5,8 @@ standard library (no TypeScript build step, no third-party dependencies).
 
 ## Current stage
 
-Stage 1 — baseline addition, subtraction, unary `+`/`-`, floating-point
-literals, canonical formatting, and CLI error reporting.
+Stage 2 — operator precedence (`*`, `/`, `%`), parenthesized grouping, and
+recursive-descent `Parser` with 1-based UTF-8 byte-column span diagnostics.
 
 ## Usage
 

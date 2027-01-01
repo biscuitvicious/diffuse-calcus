@@ -13,7 +13,7 @@ unit:
 	$(NODE) --test calcus.test.js
 
 acceptance:
-	$(PYTHON) ../harness/run_acceptance.py --stage 1 -- $(SCRIPT)
+	$(PYTHON) ../harness/run_acceptance.py --stage 2 -- $(SCRIPT)
 
 test: lint unit acceptance
 

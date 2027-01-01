@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * @file calcus — command-line arithmetic expression calculator (Stage 1).
+ * @file calcus — command-line arithmetic expression calculator (Stage 2).
  *
- * Uses modern ES module features: frozen token enums, a generator lexer driven
- * by sticky regular expressions, and canonical IEEE-754 formatting.
+ * Refactors evaluation into a private-field recursive-descent `Parser` with
+ * full multiplicative precedence, parenthesized grouping, and span-bearing
+ * division/modulo-by-zero diagnostics.
  */
 
 import path from "node:path";
@@ -17,7 +18,22 @@ export const TokenKind = Object.freeze({
   NUMBER: "number",
   PLUS: "plus",
   MINUS: "minus",
+  STAR: "star",
+  SLASH: "slash",
+  PERCENT: "percent",
+  LPAREN: "lparen",
+  RPAREN: "rparen",
   EOF: "eof",
+});
+
+const SINGLE_CHAR_TOKENS = Object.freeze({
+  "+": TokenKind.PLUS,
+  "-": TokenKind.MINUS,
+  "*": TokenKind.STAR,
+  "/": TokenKind.SLASH,
+  "%": TokenKind.PERCENT,
+  "(": TokenKind.LPAREN,
+  ")": TokenKind.RPAREN,
 });
 
 /**
@@ -73,8 +89,7 @@ export function* tokenize(source) {
 
   while (index < source.length) {
     WS_RE.lastIndex = index;
-    const wsMatch = WS_RE.exec(source);
-    if (wsMatch) {
+    if (WS_RE.exec(source)) {
       index = WS_RE.lastIndex;
       continue;
     }
@@ -95,14 +110,14 @@ export function* tokenize(source) {
     }
 
     const ch = source[index];
-    if (ch === "+") {
+    if (Object.hasOwn(SINGLE_CHAR_TOKENS, ch)) {
       index += 1;
-      yield Object.freeze({ kind: TokenKind.PLUS, text: ch, value: 0, col });
-      continue;
-    }
-    if (ch === "-") {
-      index += 1;
-      yield Object.freeze({ kind: TokenKind.MINUS, text: ch, value: 0, col });
+      yield Object.freeze({
+        kind: SINGLE_CHAR_TOKENS[ch],
+        text: ch,
+        value: 0,
+        col,
+      });
       continue;
     }
 
@@ -184,55 +199,155 @@ export function formatReal(raw, precision = DEFAULT_PRECISION) {
 }
 
 /**
- * Evaluates a Stage 1 additive expression with prefix `+`/`-`.
+ * Recursive-descent parser and evaluator with ES2022 private state.
+ *
+ * Grammar:
+ * - `expr    := term (('+' | '-') term)*`
+ * - `term    := unary (('*' | '/' | '%') unary)*`
+ * - `unary   := ('+' | '-') unary | primary`
+ * - `primary := NUMBER | '(' expr ')'`
+ */
+class Parser {
+  /** @type {ReadonlyArray<{ kind: string, text: string, value: number, col: number }>} */
+  #tokens;
+  /** @type {number} */
+  #pos = 0;
+
+  /**
+   * @param {Iterable<{ kind: string, text: string, value: number, col: number }>} tokens
+   */
+  constructor(tokens) {
+    this.#tokens = [...tokens];
+  }
+
+  /** @returns {{ kind: string, text: string, value: number, col: number }} */
+  #peek() {
+    return this.#tokens[this.#pos] ?? this.#tokens[this.#tokens.length - 1];
+  }
+
+  /** @returns {{ kind: string, text: string, value: number, col: number }} */
+  #advance() {
+    const tok = this.#peek();
+    if (this.#pos < this.#tokens.length - 1) {
+      this.#pos += 1;
+    }
+    return tok;
+  }
+
+  /**
+   * Consumes the next token if it matches `kind`, otherwise throws.
+   *
+   * @param {string} kind
+   * @param {string} message
+   * @returns {{ kind: string, text: string, value: number, col: number }}
+   */
+  #expect(kind, message) {
+    const tok = this.#peek();
+    if (tok.kind !== kind) {
+      throw new CalcError(message, tok.col);
+    }
+    return this.#advance();
+  }
+
+  /** @returns {number} */
+  parse() {
+    const value = this.#parseExpr();
+    const trailing = this.#peek();
+    if (trailing.kind !== TokenKind.EOF) {
+      throw new CalcError(`unexpected token '${trailing.text}'`, trailing.col);
+    }
+    return value;
+  }
+
+  /** @returns {number} */
+  #parseExpr() {
+    let acc = this.#parseTerm();
+    while (
+      this.#peek().kind === TokenKind.PLUS ||
+      this.#peek().kind === TokenKind.MINUS
+    ) {
+      const op = this.#advance();
+      const rhs = this.#parseTerm();
+      acc = requireFinite(
+        op.kind === TokenKind.PLUS ? acc + rhs : acc - rhs,
+        op.col,
+      );
+    }
+    return acc;
+  }
+
+  /** @returns {number} */
+  #parseTerm() {
+    let acc = this.#parseUnary();
+    while (
+      this.#peek().kind === TokenKind.STAR ||
+      this.#peek().kind === TokenKind.SLASH ||
+      this.#peek().kind === TokenKind.PERCENT
+    ) {
+      const op = this.#advance();
+      const rhs = this.#parseUnary();
+      if (op.kind === TokenKind.STAR) {
+        acc = requireFinite(acc * rhs, op.col);
+      } else if (op.kind === TokenKind.SLASH) {
+        if (rhs === 0) {
+          throw new CalcError("division by zero", op.col);
+        }
+        acc = requireFinite(acc / rhs, op.col);
+      } else {
+        if (rhs === 0) {
+          throw new CalcError("modulo by zero", op.col);
+        }
+        acc = requireFinite(acc % rhs, op.col);
+      }
+    }
+    return acc;
+  }
+
+  /** @returns {number} */
+  #parseUnary() {
+    if (this.#peek().kind === TokenKind.PLUS) {
+      const op = this.#advance();
+      return requireFinite(this.#parseUnary(), op.col);
+    }
+    if (this.#peek().kind === TokenKind.MINUS) {
+      const op = this.#advance();
+      return requireFinite(-this.#parseUnary(), op.col);
+    }
+    return this.#parsePrimary();
+  }
+
+  /** @returns {number} */
+  #parsePrimary() {
+    const tok = this.#peek();
+    if (tok.kind === TokenKind.NUMBER) {
+      this.#advance();
+      return requireFinite(tok.value, tok.col);
+    }
+    if (tok.kind === TokenKind.LPAREN) {
+      this.#advance();
+      if (this.#peek().kind === TokenKind.RPAREN) {
+        throw new CalcError("empty parentheses", this.#peek().col);
+      }
+      const value = this.#parseExpr();
+      this.#expect(TokenKind.RPAREN, "expected ')'");
+      return value;
+    }
+    throw new CalcError("expected number or '('", tok.col);
+  }
+}
+
+/**
+ * Evaluates a Stage 2 arithmetic expression.
  *
  * @param {string} source Input expression string.
  * @returns {number}
  */
 export function evalExpression(source) {
-  const tokens = [...tokenize(source)];
-  let pos = 0;
-
-  const peek = () => tokens[pos] ?? tokens[tokens.length - 1];
-  const advance = () => {
-    const tok = peek();
-    if (pos < tokens.length - 1) {
-      pos += 1;
-    }
-    return tok;
-  };
-
-  const parsePrimary = () => {
-    let sign = 1;
-    while (peek().kind === TokenKind.PLUS || peek().kind === TokenKind.MINUS) {
-      if (advance().kind === TokenKind.MINUS) {
-        sign = -sign;
-      }
-    }
-    const tok = peek();
-    if (tok.kind !== TokenKind.NUMBER) {
-      throw new CalcError("expected number", tok.col);
-    }
-    advance();
-    return requireFinite(sign * tok.value, tok.col);
-  };
-
-  let acc = parsePrimary();
-  while (peek().kind === TokenKind.PLUS || peek().kind === TokenKind.MINUS) {
-    const op = advance();
-    const rhs = parsePrimary();
-    acc = requireFinite(op.kind === TokenKind.PLUS ? acc + rhs : acc - rhs, op.col);
-  }
-
-  const trailing = peek();
-  if (trailing.kind !== TokenKind.EOF) {
-    throw new CalcError(`unexpected token '${trailing.text}'`, trailing.col);
-  }
-  return acc;
+  return new Parser(tokenize(source)).parse();
 }
 
 /**
- * Parses CLI arguments into an expression string (Stage 1).
+ * Parses CLI arguments into an expression string.
  *
  * @param {string[]} argv
  * @returns {{ expr: string } | { usageError: string }}
