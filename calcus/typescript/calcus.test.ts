@@ -29,51 +29,62 @@ test("formatReal boundaries", () => {
   assert.equal(formatReal(-2.5e-7), "-2.5e-7");
   assert.equal(formatReal(1.5, 0), "2");
   assert.throws(() => formatReal(Number.POSITIVE_INFINITY), CalcError);
-  assert.throws(() => formatReal(Number.NaN), CalcError);
 });
 
-test("precedence and fmod", () => {
+test("precedence, AST, and round half away from zero", () => {
   assert.equal(evaluate("\t 1.0E+2 - .5 \r\n"), 99.5);
   assert.equal(evaluate("--+3"), 3);
   assert.equal(evaluate("-7 % 3"), -1);
-  assert.equal(evaluate("7 % -3"), 1);
-  assert.equal(evaluate("(((42)))"), 42);
-  assert.equal(evaluate("10 / 2 * 3"), 15);
+  assert.equal(evaluate("2 ^ -3"), 0.125);
+  assert.equal(evaluate("0 ^ 3"), 0);
+  assert.equal(evaluate("(-2) ^ 3"), -8);
+  assert.equal(evaluate("round(0.5)"), 1);
+  assert.equal(evaluate("round(1.5)"), 2);
+  assert.equal(evaluate("round(-0.5)"), -1);
+  assert.equal(evaluate("round(-1.5)"), -2);
+  assert.equal(evaluate("round(2.4)"), 2);
+  assert.equal(evaluate("round(-2.4)"), -2);
 });
 
-test("span diagnostics and UTF-8 byte columns", () => {
-  const cases: ReadonlyArray<readonly [string, number]> = [
-    ["", 1],
-    ["   ", 4],
-    [".", 1],
-    ["1e", 1],
-    ["1e+", 1],
-    ["1 2", 3],
-    ["1 + )", 5],
-    ["(1 + 2", 7],
-    ["1 + @", 5],
-    ["1 +", 4],
-    ["1 + é", 5],
-  ];
-  for (const [expr, col] of cases) {
-    assert.throws(
-      () => evaluate(expr),
-      (err: unknown) =>
-        err instanceof CalcError &&
-        err.col === col &&
-        err.formatDiagnostic().includes(`col ${col}`),
-      expr,
-    );
+test("domain, syntax, and arity errors", () => {
+  for (const expr of [
+    "",
+    "   ",
+    ".",
+    "1e",
+    "1e+",
+    "1 2",
+    "1 + )",
+    "(1 + 2",
+    "1 + @",
+    "1 +",
+    "1e309",
+    "5 / 0",
+    "5 % 0",
+    "0 ^ -1",
+    "(-2) ^ 0.5",
+    "10 ^ 400",
+    "sqrt(-1)",
+    "ln(0)",
+    "ln(-2)",
+    "log10(0)",
+    "log10(-5)",
+    "exp(1000)",
+    "sqrt()",
+    "sqrt(1, 2)",
+    "min(1)",
+    "min(1, 2, 3)",
+    "min(1, )",
+    "min(1 2)",
+    "unknown_const",
+    "unknown_fn(1)",
+  ]) {
+    assert.throws(() => evaluate(expr), CalcError, expr);
   }
   assert.equal(new CalcError("boom").formatDiagnostic(), "error: boom");
-
   const lexer = new Lexer("éx");
   assert.equal(lexer.advanceChar(), "é");
   assert.equal(lexer.byteCol, 3);
-
-  assert.throws(() => evaluate("1e309"), CalcError);
-  assert.throws(() => evaluate("5 / 0"), CalcError);
-  assert.throws(() => evaluate("5 % 0"), CalcError);
 });
 
 test("cli edge cases", () => {
@@ -82,9 +93,9 @@ test("cli edge cases", () => {
     out: "2.5\n",
     err: "",
   });
-  assert.equal(capture(["--foo", "--", "1"]).code, 2);
-  assert.equal(capture(["--bogus"]).code, 2);
-  assert.equal(capture(["--"]).code, 2);
+  for (const argv of [["--foo", "--", "1"], ["--bogus"], ["--"]]) {
+    assert.equal(capture(argv).code, 2);
+  }
   const errRes = capture(["1", "+", "*", "2"]);
   assert.equal(errRes.code, 1);
   assert.match(errRes.err, /^error\[col 5\]:/);

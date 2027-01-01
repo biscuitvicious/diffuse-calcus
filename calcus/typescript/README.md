@@ -9,5 +9,6 @@ on Node.js 22+ following `../SPEC.md`.
 make test
 ```
 
-Stage: **2** — Recursive-descent precedence (`+`, `-`, `*`, `/`, `%`),
-parentheses, and 1-based UTF-8 byte-column diagnostics.
+Stage: **3** — Explicit discriminated-union AST, right-associative
+exponentiation (`^`), constants (`pi`, `e`, `tau`), and real math functions
+with domain and arity validation.

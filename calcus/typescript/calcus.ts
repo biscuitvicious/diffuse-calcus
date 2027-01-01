@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** calcus - command-line arithmetic calculator (Stage 2). */
+/** calcus - command-line arithmetic calculator (Stage 3). */
 
 import { pathToFileURL } from "node:url";
 
@@ -24,13 +24,16 @@ export class CalcError extends Error {
 
 export type TokenKind =
   | "number"
+  | "ident"
   | "plus"
   | "minus"
   | "star"
   | "slash"
   | "percent"
+  | "caret"
   | "lparen"
   | "rparen"
+  | "comma"
   | "eof";
 
 export interface Token {
@@ -45,12 +48,24 @@ const SINGLE_CHAR_TOKENS: Readonly<Record<string, TokenKind>> = {
   "*": "star",
   "/": "slash",
   "%": "percent",
+  "^": "caret",
   "(": "lparen",
   ")": "rparen",
+  ",": "comma",
 };
 
 function isDigit(ch: string): boolean {
   return ch >= "0" && ch <= "9";
+}
+
+function isIdentStart(ch: string): boolean {
+  return (
+    (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || ch === "_"
+  );
+}
+
+function isIdentCont(ch: string): boolean {
+  return isIdentStart(ch) || isDigit(ch);
 }
 
 export class Lexer {
@@ -122,6 +137,14 @@ export class Lexer {
     return { kind: "number", text: this.#text.slice(start, this.#pos), col };
   }
 
+  #scanIdent(col: number): Token {
+    const start = this.#pos;
+    while (this.#pos < this.#text.length && isIdentCont(this.#peek())) {
+      this.advanceChar();
+    }
+    return { kind: "ident", text: this.#text.slice(start, this.#pos), col };
+  }
+
   tokenize(): Token[] {
     const tokens: Token[] = [];
     while (true) {
@@ -134,6 +157,8 @@ export class Lexer {
       const ch = this.#peek();
       if (isDigit(ch) || ch === ".") {
         tokens.push(this.#scanNumber(col));
+      } else if (isIdentStart(ch)) {
+        tokens.push(this.#scanIdent(col));
       } else {
         const kind = SINGLE_CHAR_TOKENS[ch];
         if (kind === undefined) {
@@ -146,6 +171,42 @@ export class Lexer {
   }
 }
 
+export interface NumberLit {
+  readonly kind: "number";
+  readonly value: number;
+  readonly col: number;
+}
+
+export interface IdentRef {
+  readonly kind: "ident";
+  readonly name: string;
+  readonly col: number;
+}
+
+export interface UnaryOp {
+  readonly kind: "unary";
+  readonly op: "+" | "-";
+  readonly operand: Expr;
+  readonly col: number;
+}
+
+export interface BinaryOp {
+  readonly kind: "binary";
+  readonly op: "+" | "-" | "*" | "/" | "%" | "^";
+  readonly left: Expr;
+  readonly right: Expr;
+  readonly col: number;
+}
+
+export interface CallExpr {
+  readonly kind: "call";
+  readonly name: string;
+  readonly args: readonly Expr[];
+  readonly col: number;
+}
+
+export type Expr = NumberLit | IdentRef | UnaryOp | BinaryOp | CallExpr;
+
 export function snapZero(x: number): number {
   return Math.abs(x) < ZERO_SNAP ? 0 : x;
 }
@@ -155,6 +216,26 @@ function requireFinite(value: number, col?: number): number {
     throw new CalcError("non-finite result", col);
   }
   return value;
+}
+
+function roundHalfAway(x: number): number {
+  return x >= 0 ? Math.floor(x + 0.5) : Math.ceil(x - 0.5);
+}
+
+function powReal(base: number, exp: number, col: number): number {
+  if (base === 0) {
+    if (exp === 0) {
+      return 1;
+    }
+    if (exp < 0) {
+      throw new CalcError("0 cannot be raised to a negative power", col);
+    }
+    return 0;
+  }
+  if (base < 0 && !Number.isInteger(exp)) {
+    throw new CalcError("negative base with non-integer exponent", col);
+  }
+  return requireFinite(Math.pow(base, exp), col);
 }
 
 export function formatReal(
@@ -201,82 +282,117 @@ class Parser {
     return tok;
   }
 
-  parseAll(): number {
+  parseAll(): Expr {
     if (this.#peek().kind === "eof") {
       throw new CalcError("empty expression", this.#peek().col);
     }
-    const val = this.#parseExpr();
+    const expr = this.#parseExpr();
     const tok = this.#peek();
     if (tok.kind !== "eof") {
       throw new CalcError(`unexpected token '${tok.text}'`, tok.col);
     }
-    return requireFinite(val);
+    return expr;
   }
 
-  #parseExpr(): number {
+  #parseExpr(): Expr {
     let left = this.#parseTerm();
     while (this.#peek().kind === "plus" || this.#peek().kind === "minus") {
-      const op = this.#advance();
+      const tok = this.#advance();
+      const op = tok.kind === "plus" ? "+" : "-";
       const right = this.#parseTerm();
-      left = op.kind === "plus" ? left + right : left - right;
+      left = { kind: "binary", op, left, right, col: tok.col };
     }
     return left;
   }
 
-  #parseTerm(): number {
+  #parseTerm(): Expr {
     let left = this.#parseUnary();
     while (
       this.#peek().kind === "star" ||
       this.#peek().kind === "slash" ||
       this.#peek().kind === "percent"
     ) {
-      const op = this.#advance();
+      const tok = this.#advance();
+      const op = tok.kind === "star" ? "*" : tok.kind === "slash" ? "/" : "%";
       const right = this.#parseUnary();
-      if (op.kind === "star") {
-        left *= right;
-      } else if (op.kind === "slash") {
-        if (right === 0) {
-          throw new CalcError("division by zero", op.col);
-        }
-        left /= right;
-      } else {
-        if (right === 0) {
-          throw new CalcError("modulo by zero", op.col);
-        }
-        left %= right;
-      }
+      left = { kind: "binary", op, left, right, col: tok.col };
     }
     return left;
   }
 
-  #parseUnary(): number {
+  #parseUnary(): Expr {
     const tok = this.#peek();
-    if (tok.kind === "plus") {
+    if (tok.kind === "plus" || tok.kind === "minus") {
       this.#advance();
-      return this.#parseUnary();
+      const op = tok.kind === "plus" ? "+" : "-";
+      return { kind: "unary", op, operand: this.#parseUnary(), col: tok.col };
     }
-    if (tok.kind === "minus") {
-      this.#advance();
-      return -this.#parseUnary();
-    }
-    return this.#parsePrimary();
+    return this.#parsePower();
   }
 
-  #parsePrimary(): number {
+  #parsePower(): Expr {
+    const base = this.#parsePrimary();
+    if (this.#peek().kind === "caret") {
+      const tok = this.#advance();
+      const exponent = this.#parseUnary();
+      return { kind: "binary", op: "^", left: base, right: exponent, col: tok.col };
+    }
+    return base;
+  }
+
+  #parseCallArgs(): Expr[] {
+    this.#advance(); // '('
+    const args: Expr[] = [];
+    if (this.#peek().kind === "rparen") {
+      this.#advance();
+      return args;
+    }
+    while (true) {
+      args.push(this.#parseExpr());
+      const tok = this.#peek();
+      if (tok.kind === "comma") {
+        this.#advance();
+        continue;
+      }
+      if (tok.kind === "rparen") {
+        this.#advance();
+        return args;
+      }
+      throw new CalcError("expected ',' or ')' in function call", tok.col);
+    }
+  }
+
+  #parsePrimary(): Expr {
     const tok = this.#peek();
     if (tok.kind === "number") {
       this.#advance();
-      return requireFinite(Number(tok.text), tok.col);
+      return {
+        kind: "number",
+        value: requireFinite(Number(tok.text), tok.col),
+        col: tok.col,
+      };
+    }
+    if (tok.kind === "ident") {
+      this.#advance();
+      if (this.#peek().kind === "lparen") {
+        return {
+          kind: "call",
+          name: tok.text,
+          args: this.#parseCallArgs(),
+          col: tok.col,
+        };
+      }
+      return { kind: "ident", name: tok.text, col: tok.col };
     }
     if (tok.kind === "lparen") {
       this.#advance();
-      const val = this.#parseExpr();
+      const expr = this.#parseExpr();
       const closing = this.#peek();
       if (closing.kind !== "rparen") {
         throw new CalcError("unmatched '('; expected ')'", closing.col);
       }
       this.#advance();
-      return val;
+      return expr;
     }
     if (tok.kind === "eof") {
       throw new CalcError("unexpected end of expression", tok.col);
@@ -285,8 +401,134 @@ class Parser {
   }
 }
 
+const CONSTANTS: Readonly<Record<string, number>> = {
+  pi: Math.PI,
+  e: Math.E,
+  tau: Math.PI * 2,
+};
+
+function evalCall(expr: CallExpr): number {
+  const { name, col } = expr;
+  const args = expr.args.map((arg) => evalExpr(arg));
+  switch (name) {
+    case "sqrt":
+    case "abs":
+    case "floor":
+    case "ceil":
+    case "round":
+    case "ln":
+    case "log10":
+    case "exp": {
+      if (args.length !== 1) {
+        throw new CalcError(
+          `function '${name}' expects 1 argument, got ${args.length}`,
+          col,
+        );
+      }
+      const x = args[0] ?? 0;
+      if (name === "sqrt") {
+        if (x < 0) {
+          throw new CalcError("sqrt domain error: negative input", col);
+        }
+        return Math.sqrt(x);
+      }
+      if (name === "abs") {
+        return Math.abs(x);
+      }
+      if (name === "floor") {
+        return Math.floor(x);
+      }
+      if (name === "ceil") {
+        return Math.ceil(x);
+      }
+      if (name === "round") {
+        return roundHalfAway(x);
+      }
+      if (name === "ln") {
+        if (x <= 0) {
+          throw new CalcError("ln domain error: input must be positive", col);
+        }
+        return Math.log(x);
+      }
+      if (name === "log10") {
+        if (x <= 0) {
+          throw new CalcError("log10 domain error: input must be positive", col);
+        }
+        return Math.log10(x);
+      }
+      return requireFinite(Math.exp(x), col);
+    }
+    case "min":
+    case "max":
+    case "pow": {
+      if (args.length !== 2) {
+        throw new CalcError(
+          `function '${name}' expects 2 arguments, got ${args.length}`,
+          col,
+        );
+      }
+      const a = args[0] ?? 0;
+      const b = args[1] ?? 0;
+      if (name === "min") {
+        return Math.min(a, b);
+      }
+      if (name === "max") {
+        return Math.max(a, b);
+      }
+      return powReal(a, b, col);
+    }
+    default:
+      throw new CalcError(`unknown function '${name}'`, col);
+  }
+}
+
+export function evalExpr(expr: Expr): number {
+  switch (expr.kind) {
+    case "number":
+      return expr.value;
+    case "ident": {
+      const val = CONSTANTS[expr.name];
+      if (val === undefined) {
+        throw new CalcError(`unknown identifier '${expr.name}'`, expr.col);
+      }
+      return val;
+    }
+    case "unary": {
+      const val = evalExpr(expr.operand);
+      return expr.op === "+" ? val : -val;
+    }
+    case "binary": {
+      const a = evalExpr(expr.left);
+      const b = evalExpr(expr.right);
+      switch (expr.op) {
+        case "+":
+          return requireFinite(a + b, expr.col);
+        case "-":
+          return requireFinite(a - b, expr.col);
+        case "*":
+          return requireFinite(a * b, expr.col);
+        case "/":
+          if (b === 0) {
+            throw new CalcError("division by zero", expr.col);
+          }
+          return requireFinite(a / b, expr.col);
+        case "%":
+          if (b === 0) {
+            throw new CalcError("modulo by zero", expr.col);
+          }
+          return requireFinite(a % b, expr.col);
+        case "^":
+          return powReal(a, b, expr.col);
+      }
+    }
+    case "call":
+      return evalCall(expr);
+  }
+}
+
 export function evaluate(expr: string): number {
-  return new Parser(new Lexer(expr).tokenize()).parseAll();
+  const ast = new Parser(new Lexer(expr).tokenize()).parseAll();
+  return requireFinite(evalExpr(ast));
 }
 
 class UsageError extends Error {}
