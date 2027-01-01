@@ -34,7 +34,7 @@ sub throws_calc_error ($code, $pattern, $col, $name) {
     } catch ($err) {
         my $is_err = ref($err) eq 'Calcus::Error';
         my $msg_ok = $is_err && $err->message() =~ $pattern;
-        my $col_ok = $is_err && ((defined($col) ? (defined($err->col()) && $err->col() == $col) : !defined($err->col())));
+        my $col_ok = $is_err && (defined($col) ? (defined($err->col()) && $err->col() == $col) : !defined($err->col()));
         ok($msg_ok && $col_ok, $name);
         say "#   got: $err" unless $msg_ok && $col_ok;
     }
@@ -47,19 +47,38 @@ is(Calcus::format_real(1e12), '1e12', 'scientific notation omits + sign');
 is(Calcus::format_real(2.5e-7), '2.5e-7', 'scientific notation strips leading zeros');
 is(Calcus::format_real(3.500, 3), '3.5', 'fixed notation strips trailing zeros');
 
-# Span-bearing errors.
+# Stage 3 AST & domain error coverage.
 throws_calc_error(sub { Calcus::tokenize('1e999') }, qr/out of range/, 1, 'overflow literal column');
-throws_calc_error(sub { Calcus::eval_expression('1 / 0') }, qr/division by zero/, 3, 'division by zero column');
-throws_calc_error(sub { Calcus::eval_expression('5 % 0') }, qr/modulo by zero/, 3, 'modulo by zero column');
-throws_calc_error(sub { Calcus::eval_expression('()') }, qr/empty parentheses/, 1, 'empty parens column');
-throws_calc_error(sub { Calcus::eval_expression('(1 + 2') }, qr/expected '\)'/, 7, 'missing rparen column');
-throws_calc_error(sub { Calcus::eval_expression('1 2') }, qr/unexpected token/, 3, 'trailing token column');
-throws_calc_error(sub { Calcus::eval_expression('+') }, qr/expected expression/, 2, 'dangling unary plus column');
-throws_calc_error(sub { Calcus::eval_expression("1 + \x{e9}") }, qr/unexpected character/, 5, 'non-ASCII byte column');
+throws_calc_error(sub { Calcus::eval_expression('1 / 0') }, qr/division by zero/, 3, 'division by zero');
+throws_calc_error(sub { Calcus::eval_expression('5 % 0') }, qr/modulo by zero/, 3, 'modulo by zero');
+throws_calc_error(sub { Calcus::eval_expression('0^-1') }, qr/negative power/, 2, 'zero to negative power');
+throws_calc_error(sub { Calcus::eval_expression('(-2)^0.5') }, qr/non-integer exponent/, 5, 'neg base non-int exp');
+throws_calc_error(sub { Calcus::eval_expression('sqrt(-1)') }, qr/negative number/, 1, 'sqrt negative');
+throws_calc_error(sub { Calcus::eval_expression('ln(0)') }, qr/non-positive/, 1, 'ln zero');
+throws_calc_error(sub { Calcus::eval_expression('log10(-2)') }, qr/non-positive/, 1, 'log10 negative');
+throws_calc_error(sub { Calcus::eval_expression('foo') }, qr/unknown identifier/, 1, 'unknown ident');
+throws_calc_error(sub { Calcus::eval_expression('bar(1)') }, qr/unknown function/, 1, 'unknown func');
+throws_calc_error(sub { Calcus::eval_expression('sqrt()') }, qr/expects 1 argument, got 0/, 1, 'arity 1');
+throws_calc_error(sub { Calcus::eval_expression('min(1)') }, qr/expects 2 arguments, got 1/, 1, 'arity 2');
+throws_calc_error(sub { Calcus::eval_expression('min(1, 2') }, qr/expected '\)'/, 9, 'missing call rparen');
+throws_calc_error(sub { Calcus::eval_expression('()') }, qr/empty parentheses/, 1, 'empty parens');
+throws_calc_error(sub { Calcus::eval_expression('1 2') }, qr/unexpected token/, 3, 'trailing token');
+throws_calc_error(sub { Calcus::eval_expression('+') }, qr/expected expression/, 2, 'dangling unary');
+throws_calc_error(sub { Calcus::eval_expression("1 + \x{e9}") }, qr/unexpected character/, 5, 'non-ASCII byte col');
+throws_calc_error(sub { Calcus::eval_ast({ kind => 'bogus', col => 1 }) }, qr/invalid AST/, 1, 'invalid AST kind');
+throws_calc_error(
+    sub {
+        Calcus::eval_ast(
+            Calcus::AST::binary('&', Calcus::AST::number(1, 1), Calcus::AST::number(2, 3), 2)
+        );
+    },
+    qr/unsupported operator/,
+    2,
+    'unsupported binary operator',
+);
 
 # Non-located error formatting.
-my $unlocated = Calcus::Error->new('non-finite result');
-is($unlocated->format_message(), 'error: non-finite result', 'unlocated error omits [col]');
+is(Calcus::Error->new('non-finite result')->format_message(), 'error: non-finite result', 'unlocated error');
 
 say "1..$count";
 exit($failed == 0 ? 0 : 1);
