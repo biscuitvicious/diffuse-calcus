@@ -1,0 +1,13 @@
+{
+  "name": "calcus",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "calcus": "./calcus.ts"
+  },
+  "scripts": {
+    "lint": "node --check calcus.ts calcus.test.ts",
+    "test": "node --test calcus.test.ts"
+  }
+}
