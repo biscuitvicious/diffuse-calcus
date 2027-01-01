@@ -7,13 +7,13 @@ SCRIPT := ./calcus.ts
 all: lint
 
 lint:
-	$(NODE) --check calcus.ts calcus.test.ts
+	$(NODE) --check calcus.ts src/*.ts tests/*.ts
 
 unit:
-	$(NODE) --test calcus.test.ts
+	$(NODE) --test tests/*.test.ts
 
 acceptance:
-	$(PYTHON) ../harness/run_acceptance.py --stage 4 -- $(SCRIPT)
+	$(PYTHON) ../harness/run_acceptance.py --stage 5 -- $(SCRIPT)
 
 test: lint unit acceptance
 

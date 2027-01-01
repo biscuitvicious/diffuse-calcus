@@ -7,7 +7,7 @@
     "calcus": "./calcus.ts"
   },
   "scripts": {
-    "lint": "node --check calcus.ts calcus.test.ts",
-    "test": "node --test calcus.test.ts"
+    "lint": "node --check calcus.ts src/*.ts tests/*.ts",
+    "test": "node --test tests/*.test.ts"
   }
 }
