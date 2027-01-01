@@ -1,22 +1,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
   <style>
-    /* Azimuth compass rose */
+    /* Azimuth compass rose (theme-adaptive) */
+    :root {
+      color: #334155;
+      --north: #dc2626;
+    }
     .rose-ring {
       fill: #f8fafc;
-      stroke: #334155;
+      stroke: currentColor;
       stroke-width: 2;
     }
     .cardinal {
       font-family: ui-monospace, SFMono-Regular, monospace;
       font-size: 11px;
-      fill: #1e293b;
+      fill: currentColor;
       text-anchor: middle;
     }
     .needle-north {
-      fill: #dc2626;
+      fill: var(--north);
     }
     .needle-south {
-      fill: #64748b;
+      fill: currentColor;
+      opacity: 0.6;
     }
   </style>
   <circle class="rose-ring" cx="60" cy="60" r="52" />
