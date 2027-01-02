@@ -11,6 +11,11 @@ enum TokenKind
     case Number;
     case Plus;
     case Minus;
+    case Star;
+    case Slash;
+    case Percent;
+    case LParen;
+    case RParen;
     case Eof;
 }
 
@@ -18,16 +23,31 @@ final readonly class Token
 {
     public function __construct(
         public TokenKind $kind,
+        public int $col,
         public float $value = 0.0,
     ) {}
 }
 
 final class CalcException extends RuntimeException
 {
+    public function __construct(
+        string $message,
+        public readonly ?int $col = null,
+    ) {
+        parent::__construct($message);
+    }
+
+    public function format(): string
+    {
+        if ($this->col !== null) {
+            return "error[col {$this->col}]: {$this->getMessage()}";
+        }
+        return "error: {$this->getMessage()}";
+    }
 }
 
 /**
- * Tokenize a Stage 1 arithmetic expression containing numbers, `+`, and `-`.
+ * Tokenize a Stage 2 arithmetic expression with 1-based byte-column spans.
  *
  * @param string $input Raw expression string.
  * @return list<Token>
@@ -40,20 +60,26 @@ function tokenize(string $input): array
 
     while ($i < $len) {
         $ch = $input[$i];
+        $col = $i + 1;
 
         if ($ch === ' ' || $ch === "\t" || $ch === "\n" || $ch === "\r") {
             $i++;
             continue;
         }
 
-        if ($ch === '+') {
-            $tokens[] = new Token(TokenKind::Plus);
-            $i++;
-            continue;
-        }
+        $single = match ($ch) {
+            '+' => TokenKind::Plus,
+            '-' => TokenKind::Minus,
+            '*' => TokenKind::Star,
+            '/' => TokenKind::Slash,
+            '%' => TokenKind::Percent,
+            '(' => TokenKind::LParen,
+            ')' => TokenKind::RParen,
+            default => null,
+        };
 
-        if ($ch === '-') {
-            $tokens[] = new Token(TokenKind::Minus);
+        if ($single !== null) {
+            $tokens[] = new Token($single, $col);
             $i++;
             continue;
         }
@@ -61,76 +87,151 @@ function tokenize(string $input): array
         if (ctype_digit($ch) || $ch === '.') {
             if (preg_match('/\G(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/', $input, $m, 0, $i) === 1) {
                 $raw = $m[0];
-                $tokens[] = new Token(TokenKind::Number, (float) $raw);
+                $tokens[] = new Token(TokenKind::Number, $col, (float) $raw);
                 $i += strlen($raw);
                 continue;
             }
-            throw new CalcException("invalid number literal near '$ch'");
+            throw new CalcException("invalid number literal near '$ch'", $col);
         }
 
-        throw new CalcException("unexpected character '$ch'");
+        throw new CalcException("unexpected character '$ch'", $col);
     }
 
-    $tokens[] = new Token(TokenKind::Eof);
+    $tokens[] = new Token(TokenKind::Eof, $len + 1);
     return $tokens;
 }
 
-/**
- * Parse a unary-signed primary number literal.
- *
- * @param list<Token> $tokens
- */
-function parseSignedNumber(array $tokens, int &$pos): float
+final class Parser
 {
-    $sign = 1.0;
+    /**
+     * @param list<Token> $tokens
+     */
+    public function __construct(
+        private readonly array $tokens,
+        private int $pos = 0,
+    ) {}
 
-    while (true) {
-        $kind = $tokens[$pos]->kind;
-        if ($kind === TokenKind::Plus) {
-            $pos++;
-        } elseif ($kind === TokenKind::Minus) {
-            $sign = -$sign;
-            $pos++;
-        } else {
-            break;
+    public function parse(): float
+    {
+        $value = $this->parseExpr();
+        $tok = $this->peek();
+        if ($tok->kind !== TokenKind::Eof) {
+            throw new CalcException('unexpected trailing token', $tok->col);
         }
+        return $value;
     }
 
-    $tok = $tokens[$pos];
-    if ($tok->kind !== TokenKind::Number) {
-        throw new CalcException('expected number');
+    private function peek(): Token
+    {
+        return $this->tokens[$this->pos];
     }
 
-    $pos++;
-    return $sign * $tok->value;
+    private function advance(): Token
+    {
+        return $this->tokens[$this->pos++];
+    }
+
+    private function parseExpr(): float
+    {
+        $left = $this->parseTerm();
+
+        while (true) {
+            $kind = $this->peek()->kind;
+            if ($kind === TokenKind::Plus) {
+                $this->advance();
+                $left += $this->parseTerm();
+            } elseif ($kind === TokenKind::Minus) {
+                $this->advance();
+                $left -= $this->parseTerm();
+            } else {
+                break;
+            }
+        }
+
+        return $left;
+    }
+
+    private function parseTerm(): float
+    {
+        $left = $this->parseUnary();
+
+        while (true) {
+            $tok = $this->peek();
+            if ($tok->kind === TokenKind::Star) {
+                $this->advance();
+                $left *= $this->parseUnary();
+            } elseif ($tok->kind === TokenKind::Slash) {
+                $this->advance();
+                $right = $this->parseUnary();
+                if ($right === 0.0) {
+                    throw new CalcException('division by zero', $tok->col);
+                }
+                $left /= $right;
+            } elseif ($tok->kind === TokenKind::Percent) {
+                $this->advance();
+                $right = $this->parseUnary();
+                if ($right === 0.0) {
+                    throw new CalcException('modulo by zero', $tok->col);
+                }
+                $left = fmod($left, $right);
+            } else {
+                break;
+            }
+        }
+
+        return $left;
+    }
+
+    private function parseUnary(): float
+    {
+        $tok = $this->peek();
+        if ($tok->kind === TokenKind::Plus) {
+            $this->advance();
+            return $this->parseUnary();
+        }
+        if ($tok->kind === TokenKind::Minus) {
+            $this->advance();
+            return -$this->parseUnary();
+        }
+        return $this->parsePrimary();
+    }
+
+    private function parsePrimary(): float
+    {
+        $tok = $this->peek();
+
+        if ($tok->kind === TokenKind::Number) {
+            $this->advance();
+            return $tok->value;
+        }
+
+        if ($tok->kind === TokenKind::LParen) {
+            $open = $this->advance();
+            $value = $this->parseExpr();
+            $close = $this->peek();
+            if ($close->kind !== TokenKind::RParen) {
+                throw new CalcException("expected closing ')'", $open->col);
+            }
+            $this->advance();
+            return $value;
+        }
+
+        if ($tok->kind === TokenKind::Eof) {
+            throw new CalcException('unexpected end of expression', $tok->col);
+        }
+
+        throw new CalcException('unexpected token', $tok->col);
+    }
 }
 
 /**
- * Evaluate a Stage 1 expression (binary `+` and `-`, unary `+` and `-`).
+ * Evaluate a Stage 2 arithmetic expression with full operator precedence.
  */
 function evaluate(string $input): float
 {
     $tokens = tokenize($input);
-    $pos = 0;
-
-    $result = parseSignedNumber($tokens, $pos);
-
-    while (true) {
-        $kind = $tokens[$pos]->kind;
-        if ($kind === TokenKind::Plus) {
-            $pos++;
-            $result += parseSignedNumber($tokens, $pos);
-        } elseif ($kind === TokenKind::Minus) {
-            $pos++;
-            $result -= parseSignedNumber($tokens, $pos);
-        } else {
-            break;
-        }
-    }
-
-    if ($tokens[$pos]->kind !== TokenKind::Eof) {
-        throw new CalcException('unexpected trailing token');
-    }
+    $parser = new Parser($tokens);
+    $result = $parser->parse();
 
     if (!is_finite($result)) {
         throw new CalcException('result is not finite');
@@ -230,7 +331,7 @@ function main(array $argv): int
         fwrite(STDOUT, formatReal($value) . "\n");
         return 0;
     } catch (CalcException $e) {
-        fwrite(STDERR, 'error: ' . $e->getMessage() . "\n");
+        fwrite(STDERR, $e->format() . "\n");
         return 1;
     }
 }

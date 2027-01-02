@@ -14,7 +14,7 @@ unit:
 	$(PHP) tests/calcus_test.php
 
 acceptance:
-	$(PYTHON) ../harness/run_acceptance.py --stage 1 -- $(SCRIPT)
+	$(PYTHON) ../harness/run_acceptance.py --stage 2 -- $(SCRIPT)
 
 test: lint unit acceptance
 
