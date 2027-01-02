@@ -10,6 +10,7 @@ Companion multi-language repository providing progressive, self-contained benchm
 | `web/meridian/` | **Meridian Observatory** static skywatching almanac | HTML5, CSS3, XML (SVG, Atom 1.0, Sitemap) |
 | `web/solstice/html/` | **Solstice** single-page solar clock & daylight calculator | HTML5 with inline CSS, JS, JSON, ES module, event handlers, and SVG assets |
 | `web/solstice/astro/` | **Solar Dial Islands** multi-framework clock dial | Astro, Vue 3, Svelte 5, Markdown (YAML/TOML frontmatter), YAML |
+| `web/solstice/scss/` | **Solstice Stylesheets** preprocessor showcase | SCSS, Less, HTML5 |
 
 ## Verification
 
@@ -17,6 +18,7 @@ Companion multi-language repository providing progressive, self-contained benchm
 - `web/meridian/`: see `web/SPEC.md` and run `make -C web/meridian verify`.
 - `web/solstice/html/`: see `web/solstice/html/README.md` and run `make -C web/solstice/html verify`.
 - `web/solstice/astro/`: see `web/solstice/astro/README.md` and run `make -C web/solstice/astro verify`.
+- `web/solstice/scss/`: see `web/solstice/scss/README.md` and run `make -C web/solstice/scss verify`.
 
 ## License
 
