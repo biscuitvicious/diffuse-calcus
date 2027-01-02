@@ -25,9 +25,11 @@ def verify_jinja(path: Path, stage: int) -> None:
         if required not in text:
             raise AssertionError(f"{path}: missing {required!r}")
     if stage >= 2:
-        for required in ["| round(", "| default(", "{% macro", "<option"]:
+        for required in ["| round(", "| default(", "<option"]:
             if required not in text:
                 raise AssertionError(f"{path}: stage {stage} missing {required!r}")
+        if not re.search(r"\{%-?\s*macro\b", text):
+            raise AssertionError(f"{path}: stage {stage} missing macro block")
     if stage >= 3:
         for required in ["{%-", "-%}", "{{-", "-}}", "<style>", "<script>"]:
             if required not in text:
@@ -42,9 +44,9 @@ def verify_hbs(path: Path, stage: int) -> None:
     check_balanced(stripped, "{{{", "}}}", "Handlebars raw tags", path)
     no_raw = stripped.replace("{{{", "").replace("}}}", "")
     check_balanced(no_raw, "{{", "}}", "Handlebars tags", path)
-    for required in ["{{#each", "{{/each}}", "{{#if", "{{/if}}"]:
-        if required not in text:
-            raise AssertionError(f"{path}: missing {required!r}")
+    for pat, label in [(r"\{\{~?#each\b", "#each"), (r"\{\{~?/each~?\}\}", "/each"), (r"\{\{~?#if\b", "#if"), (r"\{\{~?/if~?\}\}", "/if")]:
+        if not re.search(pat, text):
+            raise AssertionError(f"{path}: missing {label!r}")
     if stage >= 2:
         for required in ["{{!--", "{{> ", "as |", "(gt ", "@index", "this."]:
             if required not in text:

@@ -5,20 +5,30 @@
   Renders station filters, elevation formatting, and highland badges.
 #}
 
-{% macro status_badge(label, tone='neutral') %}
-<span class="badge badge-{{ tone }}">{{ label }}</span>
-{% endmacro %}
+{%- macro status_badge(label, tone='neutral') -%}
+<span class="badge badge-{{- tone -}}">{{- label -}}</span>
+{%- endmacro -%}
 
 {% block content %}
+<style>
+  .solstice-dashboard {
+    display: grid;
+    gap: 1rem;
+  }
+  .badge-accent {
+    color: #b45309;
+    font-weight: 600;
+  }
+</style>
 <section class="solstice-dashboard">
   <h1>{{ title | default('Solstice Observatory') }}</h1>
   <form method="get">
     <select name="station">
-      {% for s in stations %}
+      {%- for s in stations -%}
       <option value="{{ s.code }}" {% if s.code == selected_code %}selected{% endif %}>
-        {{ s.name }} ({{ s.elev | round(1) | default('n/a') }} m)
+        {{- s.name }} ({{ s.elev | round(1) | default('n/a') }} m)
       </option>
-      {% endfor %}
+      {%- endfor -%}
     </select>
   </form>
   <ul class="station-list">
@@ -35,4 +45,8 @@
     {% endfor %}
   </ul>
 </section>
+<script>
+  const select = document.querySelector('select[name="station"]');
+  select?.addEventListener('change', () => select.form?.submit());
+</script>
 {% endblock %}

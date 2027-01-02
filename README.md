@@ -13,6 +13,7 @@ Companion multi-language repository providing progressive, self-contained benchm
 | `web/solstice/scss/` | **Solstice Stylesheets** preprocessor showcase | SCSS, Less, HTML5 |
 | `web/solstice/react/` | **Solstice React** solar clock & generic station table | React 19, TypeScript (`.tsx`), JavaScript (`.jsx`), JSON |
 | `web/solstice/php/` | **Solstice PHP** PHP 8.3/8.4 models & hybrid HTML templates | PHP (`.php`, `.phtml`), HTML5, CSS, JS |
+| `web/solstice/templates/` | **Solstice Templates** multi-dialect HTML views | Jinja2 (`.j2`), Handlebars (`.hbs`), Go `html/template` (`.gohtml`) |
 | `data/sql/` | **Observatory Telemetry Ledger** hairy SQL schemas, CTEs & triggers | ANSI SQL, PostgreSQL, PL/pgSQL |
 | `data/graphql/` | **Observatory Federation Graph** SDL, directives, unions & federation v2 | GraphQL (`.graphql`, `.gql`), Apollo Federation v2 |
 
@@ -25,6 +26,7 @@ Companion multi-language repository providing progressive, self-contained benchm
 - `web/solstice/scss/`: see `web/solstice/scss/README.md` and run `make -C web/solstice/scss verify`.
 - `web/solstice/react/`: see `web/solstice/react/README.md` and run `make -C web/solstice/react verify`.
 - `web/solstice/php/`: see `web/solstice/php/README.md` and run `make -C web/solstice/php verify`.
+- `web/solstice/templates/`: see `web/solstice/templates/README.md` and run `make -C web/solstice/templates verify`.
 - `data/sql/`: see `data/sql/README.md` and run `make -C data/sql verify`.
 - `data/graphql/`: see `data/graphql/README.md` and run `make -C data/graphql verify`.
 

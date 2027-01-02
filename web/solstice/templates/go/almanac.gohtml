@@ -1,16 +1,23 @@
+{{- define "almanac" -}}
 {{/*
   Go html/template almanac view.
   Demonstrates range variables, pipelines, and inline attribute conditions.
 */}}
+<style>
+  .almanac {
+    font-family: system-ui, sans-serif;
+    line-height: 1.5;
+  }
+</style>
 <section class="almanac">
-  <h1>{{.Title}}</h1>
+  <h1>{{- .Title -}}</h1>
   <form method="get">
     <select name="station">
-      {{range .Stations}}
+      {{- range .Stations -}}
       <option value="{{.Code}}" {{if .Selected}}selected{{end}}>
         {{.Name}} ({{.Elev | printf "%.1f"}} m)
       </option>
-      {{end}}
+      {{- end -}}
     </select>
   </form>
   <ul>
@@ -25,4 +32,12 @@
     </li>
     {{end}}
   </ul>
+  {{with .Footer}}
+  {{template "footer" .}}
+  {{end}}
 </section>
+<script>
+  const rows = document.querySelectorAll('.almanac li[data-row]');
+  console.debug('almanac rows:', rows.length);
+</script>
+{{- end -}}
