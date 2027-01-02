@@ -1,7 +1,7 @@
 package calcus;
 
 /**
- * Complementary unit tests for Stage 2 calcus (Java).
+ * Complementary unit tests for Stage 3 calcus (Java).
  */
 public final class CalcusTest {
     private static int passed = 0;
@@ -44,16 +44,26 @@ public final class CalcusTest {
         assertEq(1.5, Main.evaluate("1e0 + .5"), "exponent and leading dot");
         assertEq(-2.0, Main.evaluate("--2 - +4"), "stacked unary signs");
         assertEq(1.5, Main.evaluate("7.5 % 3"), "float modulo");
-        assertEq(14.0, Main.evaluate("2 + 3 * (1 + 3)"), "nested parens");
+        assertEq(0.125, Main.evaluate("2 ^ -3"), "signed exponent");
+        assertEq(-8.0, Main.evaluate("(-2) ^ 3"), "negative base integer exp");
+        assertEq(0.0, Main.evaluate("log10(1)"), "log10(1)");
+        assertEq(1.0, Main.evaluate("exp(0)"), "exp(0)");
 
         assertErr(() -> Main.evaluate("."), "error[col 1]: invalid number literal", "lone dot");
         assertErr(() -> Main.evaluate("1 @"), "error[col 3]: unexpected character", "bad char span");
         assertErr(() -> Main.evaluate("1 2"), "error[col 3]: unexpected trailing token", "trailing number");
         assertErr(() -> Main.evaluate("(1 + 2"), "error[col 1]: expected closing ')'", "unclosed paren");
+        assertErr(() -> Main.evaluate("sqrt(1"), "error[col 5]: expected closing ')'", "unclosed call");
         assertErr(() -> Main.evaluate("1 + * 2"), "error[col 5]: unexpected token", "unexpected op span");
         assertErr(() -> Main.evaluate(""), "error[col 1]: unexpected end of expression", "empty expression");
         assertErr(() -> Main.evaluate("10 / 0"), "error[col 4]: division by zero", "div zero span");
         assertErr(() -> Main.evaluate("10 % 0"), "error[col 4]: modulo by zero", "mod zero span");
+        assertErr(() -> Main.evaluate("foo"), "error[col 1]: unknown identifier 'foo'", "unknown constant");
+        assertErr(() -> Main.evaluate("sqrt()"), "expects 1 argument", "zero-arg call");
+        assertErr(() -> Main.evaluate("sqrt(1, 2)"), "expects 1 argument", "unary arity");
+        assertErr(() -> Main.evaluate("log10(0)"), "log10 domain error", "log10 zero");
+        assertErr(() -> Main.evaluate("0 ^ -1"), "zero to negative power", "zero neg pow");
+        assertErr(() -> Main.evaluate("(-2) ^ 0.5"), "negative base with non-integer exponent", "neg frac pow");
         assertErr(() -> Main.evaluate("1e309 + 1e309"), "error: result is not finite", "overflow");
 
         assertEq(2, Main.run(new String[0]), "missing arg exits 2");
