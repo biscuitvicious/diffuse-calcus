@@ -1,4 +1,4 @@
--- Recursive hierarchy traversal with cycle protection + window frames + LATERAL JSONB.
+-- /* not a block comment: recursive hierarchy + window frames + LATERAL JSONB */
 WITH RECURSIVE station_tree AS (
     SELECT
         s.id,
@@ -66,12 +66,43 @@ SELECT
     clean_note
 FROM windowed
 WHERE recency_rank <= 5
-ORDER BY depth ASC, rolling_seeing_7 ASC
-LIMIT 50;
+ORDER BY depth ASC, rolling_seeing_7 ASC NULLS LAST
+FETCH FIRST 50 ROWS ONLY;
+
+-- Diagnostic query for stale calibrations using EXPLAIN (ANALYZE, BUFFERS).
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT DISTINCT ON (o.station_id)
+    o.station_id,
+    o.observed_at,
+    o.seeing_arcsec
+FROM telemetry.observations AS o
+WHERE o.seeing_arcsec > 1e-4
+  AND (o.elevation_flags & 0x1F) <> 0
+  AND COALESCE(o.notes, '') SIMILAR TO '%(cal|drift)%'
+EXCEPT
+SELECT
+    a.station_id,
+    a.observed_at,
+    a.seeing_arcsec
+FROM telemetry.observations_archive AS a
+ORDER BY station_id, observed_at DESC NULLS LAST
+FETCH FIRST 25 ROWS ONLY;
 
 /*
- * Parameterized upsert handling single-quoted apostrophes ('O''Brien Dome').
+ * Staged CTE upsert pipeline handling single-quoted apostrophes ('O''Brien Dome').
+ * Multiple incoming rows are deduplicated before hitting the target table.
  */
+WITH staged AS (
+    SELECT
+        $1::uuid AS id,
+        'obrien-north'::varchar(64) AS "station_code",
+        'O''Brien Dome'::text AS display_name,
+        :region::varchar(32) AS region,
+        -32.3801::numeric(9, 4) AS latitude,
+        20.8106::numeric(9, 4) AS longitude,
+        1798::integer AS elevation_m,
+        TRUE AS active
+)
 INSERT INTO telemetry.stations (
     id,
     "station_code",
@@ -82,16 +113,16 @@ INSERT INTO telemetry.stations (
     elevation_m,
     active
 )
-VALUES (
-    $1,
-    'obrien-north',
-    'O''Brien Dome',
-    :region,
-    -32.3801,
-    20.8106,
-    1798,
-    TRUE
-)
+SELECT
+    id,
+    "station_code",
+    display_name,
+    region,
+    latitude,
+    longitude,
+    elevation_m,
+    active
+FROM staged
 ON CONFLICT ("station_code") DO UPDATE SET
     display_name = EXCLUDED.display_name,
     elevation_m = EXCLUDED.elevation_m,
