@@ -1,54 +1,50 @@
-// Solstice Solar Clock — Stage 1 SCSS baseline
-$sun-gold: #f59e0b !default;
-$sun-amber: #b45309 !default;
-$canvas: #f8f5ef !default;
-$surface: #ffffff !default;
-$ink: #1e293b !default;
-$gap: 1rem !default;
+// Solstice Solar Clock — Stage 2 modular SCSS entry
+@forward "tokens" with ($gap: 1.25rem);
+@use "tokens" as t;
+@use "mixins" as m;
 
 body {
   margin: 0;
-  padding: $gap * 2;
-  background-color: $canvas;
-  color: $ink;
+  padding: t.$gap * 2;
+  background-color: t.$canvas;
+  color: t.$ink;
   background-image: url(https://example.com/grid.svg); // URL must stay non-comment
 }
 
 .shell {
   max-width: 56rem;
   margin: 0 auto;
+  @include m.clearfix;
 }
 
 .dial {
-  background-color: $surface;
-  border: 1px solid #cbd5e1;
-  border-radius: 0.5rem;
-  padding: $gap;
+  @include m.card(t.$surface, m.rem(20));
+  @include m.focus-ring(false);
 
   &:hover {
-    border-color: $sun-amber;
+    border-color: t.$sun-amber;
   }
 
   &--active {
-    box-shadow: 0 0 0 2px $sun-gold;
+    box-shadow: 0 0 0 2px t.$sun-gold;
   }
 
   &__ring {
-    width: 10rem;
-    height: 10rem;
+    width: m.rem(160);
+    height: m.rem(160);
     border-radius: 50%;
-    border: 2px solid $ink;
+    border: 2px solid t.$ink;
   }
 
   &__arc {
-    border-top: 3px solid $sun-gold;
+    border-top: 3px solid t.$sun-gold;
   }
 }
 
 .station-list {
   list-style: none;
-  margin: $gap 0 0;
+  margin: t.$gap 0 0;
   padding: 0;
   display: grid;
-  gap: $gap * 0.5;
+  gap: t.$gap * 0.5;
 }

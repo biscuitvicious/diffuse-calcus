@@ -5,10 +5,12 @@ Standalone stylesheet benchmark pairing modular SCSS with a companion Less theme
 ## Files
 
 - `index.html` — Minimal Solstice Solar Clock DOM skeleton.
-- `main.scss` — Primary SCSS stylesheet (variables, `//` comments, `&` nesting, URL literals).
+- `_tokens.scss` — Shared SCSS palette and spacing variables (`!default`).
+- `_mixins.scss` — SCSS functions (`rem`) and mixins (`clearfix`, `card`, `focus-ring`).
+- `main.scss` — Entry SCSS stylesheet using `@forward`, `@use`, and `@include`.
 - `legacy-theme.less` — Companion Less stylesheet (`@var` variables, `//` comments, `&` nesting).
 - `Makefile` — Verification (`make verify`).
 
 ## Current stage
 
-Stage 1 — baseline SCSS and Less stylesheets with variables, line comments, and nested `&` selectors.
+Stage 2 — modular `@use`/`@forward` split, SCSS mixins/functions/`@if`, and Less `@{...}` interpolation.
