@@ -86,6 +86,10 @@ type Station implements Node & Timestamped {
   coordinates: Coordinates!
   elevationMeters: Int!
   active: Boolean!
+  internalRackId: String
+  effectiveAltitudeM: Int!
+  siteSummary: String!
+  primaryInstrument: Instrument
   legacyAlias: String @deprecated(reason: "Use code instead")
   createdAt: DateTime!
   updatedAt: DateTime!
