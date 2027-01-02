@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "verify": "python3 ../harness/verify_dial.py --stage 1 --dir ."
+    "verify": "python3 ../harness/verify_dial.py --stage 2 --dir ."
   },
   "dependencies": {
     "astro": "^5.0.0",

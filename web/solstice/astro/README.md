@@ -14,4 +14,4 @@ Combined multi-framework solar clock dial exercising Astro, Vue 3, Svelte 5, Mar
 
 ## Current stage
 
-Stage 1 — Astro islands baseline with Vue solar dial, Svelte station panel, and YAML frontmatter.
+Stage 2 — interactive Vue directives (`@click`, `:class`, `v-for`, `#caption`), Svelte module script & control blocks (`{#if}`/`{:else if}`, `{@const}`, `{@html}`), theme tokens, and expanded YAML.

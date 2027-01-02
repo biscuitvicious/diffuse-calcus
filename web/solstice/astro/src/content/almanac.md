@@ -2,11 +2,17 @@
 title: Solar Dial Almanac
 updated: 2027-01-02
 author: Meridian Editorial
+revision: 2
 draft: false
+observatory:
+  name: Meridian
+  hemisphere: north
+  latitude: 51.48
 tags:
   - solar
   - astro
-  - islands
+  - vue
+  - svelte
 ---
 
 # Solar Dial Almanac
@@ -18,4 +24,10 @@ hosted inside a static Astro page.
 export function solarDeclination(dayOfYear: number): number {
   return 23.44 * Math.sin(((2 * Math.PI) / 365) * (dayOfYear - 81));
 }
+```
+
+```vue
+<template>
+  <SolarDial :latitude="51.48" @click="setMode('noon')" />
+</template>
 ```
