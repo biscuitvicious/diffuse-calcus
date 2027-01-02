@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Stage 1 command-line calculator supporting addition, subtraction, unary signs,
- * and canonical real formatting.
+ * Stage 2 command-line calculator with recursive-descent precedence,
+ * parentheses, modulo, and 1-based byte-column diagnostics.
  */
 public final class Main {
     private static final double ZERO_EPSILON = 1e-12;
@@ -18,16 +18,33 @@ public final class Main {
         NUMBER,
         PLUS,
         MINUS,
+        STAR,
+        SLASH,
+        PERCENT,
+        LPAREN,
+        RPAREN,
         EOF
     }
 
-    record Token(TokenKind kind, double value) {}
+    record Token(TokenKind kind, int col, double value) {}
 
     static final class CalcException extends RuntimeException {
         private static final long serialVersionUID = 1L;
+        private final Integer col;
 
         CalcException(String message) {
+            this(message, null);
+        }
+
+        CalcException(String message, Integer col) {
             super(message);
+            this.col = col;
+        }
+
+        String format() {
+            return col != null
+                ? "error[col " + col + "]: " + getMessage()
+                : "error: " + getMessage();
         }
     }
 
@@ -38,17 +55,23 @@ public final class Main {
 
         while (i < n) {
             char ch = input.charAt(i);
+            int col = i + 1;
             if (ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r') {
                 i++;
                 continue;
             }
-            if (ch == '+') {
-                tokens.add(new Token(TokenKind.PLUS, 0.0));
-                i++;
-                continue;
-            }
-            if (ch == '-') {
-                tokens.add(new Token(TokenKind.MINUS, 0.0));
+            TokenKind single = switch (ch) {
+                case '+' -> TokenKind.PLUS;
+                case '-' -> TokenKind.MINUS;
+                case '*' -> TokenKind.STAR;
+                case '/' -> TokenKind.SLASH;
+                case '%' -> TokenKind.PERCENT;
+                case '(' -> TokenKind.LPAREN;
+                case ')' -> TokenKind.RPAREN;
+                default -> null;
+            };
+            if (single != null) {
+                tokens.add(new Token(single, col, 0.0));
                 i++;
                 continue;
             }
@@ -65,7 +88,7 @@ public final class Main {
                 }
                 int mantissaEnd = i;
                 if (mantissaEnd == start || (mantissaEnd == start + 1 && ch == '.')) {
-                    throw new CalcException("invalid number literal near '" + ch + "'");
+                    throw new CalcException("invalid number literal near '" + ch + "'", col);
                 }
                 if (i < n && (input.charAt(i) == 'e' || input.charAt(i) == 'E')) {
                     int expStart = i++;
@@ -81,62 +104,127 @@ public final class Main {
                     }
                 }
                 String raw = input.substring(start, i);
-                tokens.add(new Token(TokenKind.NUMBER, Double.parseDouble(raw)));
+                tokens.add(new Token(TokenKind.NUMBER, col, Double.parseDouble(raw)));
                 continue;
             }
-            throw new CalcException("unexpected character '" + ch + "'");
+            throw new CalcException("unexpected character '" + ch + "'", col);
         }
 
-        tokens.add(new Token(TokenKind.EOF, 0.0));
+        tokens.add(new Token(TokenKind.EOF, n + 1, 0.0));
         return tokens;
     }
 
-    static double evaluate(String input) {
-        List<Token> tokens = tokenize(input);
-        int[] pos = {0};
-        double result = parseSignedNumber(tokens, pos);
+    private static final class Parser {
+        private final List<Token> tokens;
+        private int pos = 0;
 
-        while (true) {
-            TokenKind kind = tokens.get(pos[0]).kind();
-            if (kind == TokenKind.PLUS) {
-                pos[0]++;
-                result += parseSignedNumber(tokens, pos);
-            } else if (kind == TokenKind.MINUS) {
-                pos[0]++;
-                result -= parseSignedNumber(tokens, pos);
-            } else {
-                break;
+        Parser(List<Token> tokens) {
+            this.tokens = tokens;
+        }
+
+        private Token peek() {
+            return tokens.get(pos);
+        }
+
+        private Token advance() {
+            return tokens.get(pos++);
+        }
+
+        double parse() {
+            double value = parseExpr();
+            Token tok = peek();
+            if (tok.kind() != TokenKind.EOF) {
+                throw new CalcException("unexpected trailing token", tok.col());
             }
+            return value;
         }
 
-        if (tokens.get(pos[0]).kind() != TokenKind.EOF) {
-            throw new CalcException("unexpected trailing token");
+        private double parseExpr() {
+            double left = parseTerm();
+            while (true) {
+                TokenKind kind = peek().kind();
+                if (kind == TokenKind.PLUS) {
+                    advance();
+                    left += parseTerm();
+                } else if (kind == TokenKind.MINUS) {
+                    advance();
+                    left -= parseTerm();
+                } else {
+                    break;
+                }
+            }
+            return left;
         }
+
+        private double parseTerm() {
+            double left = parseUnary();
+            while (true) {
+                Token tok = peek();
+                if (tok.kind() == TokenKind.STAR) {
+                    advance();
+                    left *= parseUnary();
+                } else if (tok.kind() == TokenKind.SLASH) {
+                    advance();
+                    double right = parseUnary();
+                    if (right == 0.0) {
+                        throw new CalcException("division by zero", tok.col());
+                    }
+                    left /= right;
+                } else if (tok.kind() == TokenKind.PERCENT) {
+                    advance();
+                    double right = parseUnary();
+                    if (right == 0.0) {
+                        throw new CalcException("modulo by zero", tok.col());
+                    }
+                    left %= right;
+                } else {
+                    break;
+                }
+            }
+            return left;
+        }
+
+        private double parseUnary() {
+            Token tok = peek();
+            if (tok.kind() == TokenKind.PLUS) {
+                advance();
+                return parseUnary();
+            }
+            if (tok.kind() == TokenKind.MINUS) {
+                advance();
+                return -parseUnary();
+            }
+            return parsePrimary();
+        }
+
+        private double parsePrimary() {
+            Token tok = peek();
+            if (tok.kind() == TokenKind.NUMBER) {
+                advance();
+                return tok.value();
+            }
+            if (tok.kind() == TokenKind.LPAREN) {
+                Token open = advance();
+                double value = parseExpr();
+                if (peek().kind() != TokenKind.RPAREN) {
+                    throw new CalcException("expected closing ')'", open.col());
+                }
+                advance();
+                return value;
+            }
+            if (tok.kind() == TokenKind.EOF) {
+                throw new CalcException("unexpected end of expression", tok.col());
+            }
+            throw new CalcException("unexpected token", tok.col());
+        }
+    }
+
+    static double evaluate(String input) {
+        double result = new Parser(tokenize(input)).parse();
         if (!Double.isFinite(result)) {
             throw new CalcException("result is not finite");
         }
         return result;
-    }
-
-    private static double parseSignedNumber(List<Token> tokens, int[] pos) {
-        double sign = 1.0;
-        while (true) {
-            TokenKind kind = tokens.get(pos[0]).kind();
-            if (kind == TokenKind.PLUS) {
-                pos[0]++;
-            } else if (kind == TokenKind.MINUS) {
-                sign = -sign;
-                pos[0]++;
-            } else {
-                break;
-            }
-        }
-        Token tok = tokens.get(pos[0]);
-        if (tok.kind() != TokenKind.NUMBER) {
-            throw new CalcException("expected number");
-        }
-        pos[0]++;
-        return sign * tok.value();
     }
 
     static double snapZero(double value) {
@@ -210,7 +298,7 @@ public final class Main {
             System.out.println(formatReal(value, DEFAULT_PRECISION));
             return 0;
         } catch (CalcException e) {
-            System.err.println("error: " + e.getMessage());
+            System.err.println(e.format());
             return 1;
         }
     }
