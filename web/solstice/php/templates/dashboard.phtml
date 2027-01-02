@@ -77,5 +77,11 @@ $title = $title ?? 'Solstice Observatory Dashboard';
       </tbody>
     </table>
   </main>
+  <script>
+    const regionSelect = document.getElementById('region');
+    if (regionSelect) {
+      regionSelect.addEventListener('change', () => regionSelect.form?.submit());
+    }
+  </script>
 </body>
 </html>

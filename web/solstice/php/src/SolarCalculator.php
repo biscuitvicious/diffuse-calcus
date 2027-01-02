@@ -79,4 +79,9 @@ final class SolarCalculator implements AltitudeProvider
 Solstice elevation estimates include nominal atmospheric refraction.
 TXT;
     }
+
+    public function withinTolerance(float $delta): bool
+    {
+        return abs($delta) <= TelemetryExporter::DRIFT_TOLERANCE;
+    }
 }

@@ -58,4 +58,9 @@ readonly class Station
 Station {$this->code}: {$this->name} [{$status}] at {$this->elevationMeters} m
 INFO;
     }
+
+    public function hasFlag(int $mask = TelemetryExporter::FLAG_MASK): bool
+    {
+        return ($this->elevationMeters & $mask) !== 0;
+    }
 }
