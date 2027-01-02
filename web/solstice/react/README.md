@@ -5,13 +5,13 @@ React implementation of the Solstice solar elevation clock exercising TypeScript
 ## Files
 
 - `package.json`, `tsconfig.json` — React 19 and strict TypeScript JSX configuration.
-- `src/types.ts` — Observatory station catalog, twilight phase helper, and telemetry formatting.
-- `src/components/SolarDial.tsx` — SVG solar elevation dial and compound `SolarDial.Legend`.
-- `src/components/DataTable.tsx` — Generic `DataTable<T extends { id: string }>` component.
-- `src/components/StatusBadge.jsx` — Plain JSX status badge and `StatusBadge.Group`.
-- `src/App.tsx` — Root application shell with station filter and fragment layout.
+- `src/types.ts` — Observatory station catalog, theme palettes, twilight helper, and CSV export.
+- `src/components/SolarDial.tsx` — Theme-aware SVG solar dial with zenith ticks and `SolarDial.Legend`.
+- `src/components/DataTable.tsx` — Sortable generic `DataTable<T extends { id: string }>` with empty state.
+- `src/components/StatusBadge.jsx` — Plain JSX status badge with compact mode, `aria-live`, and `StatusBadge.Group`.
+- `src/App.tsx` — Root shell with theme switcher, keyboard shortcuts, export controls, and print footer.
 - `Makefile` — Verification (`make verify`).
 
 ## Current stage
 
-Stage 2 — interactive station filter, generic `DataTable`, fragments, and compound components.
+Stage 3 — theme switcher, keyboard shortcuts, sortable table, telemetry export, and print view.

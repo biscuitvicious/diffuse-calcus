@@ -25,6 +25,34 @@ def strip_js_comments_and_strings(text: str) -> str:
             end = text.find("*/", i + 2)
             i = n if end == -1 else end + 2
             continue
+        if ch == "/" and i + 1 < n and text[i + 1] not in {"/", "*"}:
+            # Skip simple single-line regex literals (e.g. /["\n,]/g) when preceded by regex context.
+            prev_idx = i - 1
+            while prev_idx >= 0 and text[prev_idx].isspace():
+                prev_idx -= 1
+            if prev_idx < 0 or text[prev_idx] in "(=,[{;:?&|!>":
+                j = i + 1
+                in_class = False
+                while j < n and text[j] != "\n":
+                    rc = text[j]
+                    if rc == "\\":
+                        j += 2
+                        continue
+                    if rc == "[":
+                        in_class = True
+                    elif rc == "]":
+                        in_class = False
+                    elif rc == "/" and not in_class:
+                        j += 1
+                        while j < n and text[j].isalpha():
+                            j += 1
+                        i = j
+                        break
+                    j += 1
+                else:
+                    out.append(ch)
+                    i += 1
+                continue
         if ch in {'"', "'", "`"}:
             quote = ch
             i += 1

@@ -17,24 +17,32 @@ function BadgeGroup({ children, label = "Status indicators" }) {
   );
 }
 
-export function StatusBadge({ label, active = false, variant = "night", ...rest }) {
+export function StatusBadge({
+  label,
+  active = false,
+  variant = "night",
+  compact = false,
+  ...rest
+}) {
   const tone = active ? VARIANT_TONES.day : (VARIANT_TONES[variant] ?? VARIANT_TONES.night);
 
   return (
     <span
       {...rest}
+      role="status"
+      aria-live="polite"
       aria-label={`Status: ${label} (${variant})`}
-      className={`status-badge ${active ? "badge-active" : "badge-idle"}`}
+      className={`status-badge ${active ? "badge-active" : "badge-idle"} ${compact ? "badge-compact" : ""}`}
       style={{
         display: "inline-flex",
         alignItems: "center",
-        padding: "0.2rem 0.6rem",
+        padding: compact ? "0.1rem 0.45rem" : "0.2rem 0.6rem",
         borderRadius: "999px",
         backgroundColor: tone,
         color: "#f8fafc",
       }}
     >
-      {`State: ${label}`}
+      {compact ? label : `State: ${label}`}
     </span>
   );
 }

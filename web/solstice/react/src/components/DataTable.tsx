@@ -11,6 +11,8 @@ export interface DataTableProps<T extends { id: string }> {
   rows: T[];
   columns: Column<T>[];
   selectedId?: string;
+  sortKey?: keyof T;
+  onSort?: (key: keyof T) => void;
   onSelect?: (id: string) => void;
 }
 
@@ -20,16 +22,38 @@ export function DataTable<T extends { id: string }>({
   rows,
   columns,
   selectedId,
+  sortKey,
+  onSort,
   onSelect,
 }: DataTableProps<T>) {
+  if (rows.length === 0) {
+    return (
+      <>
+        <p className="table-empty">
+          No matching observatories found from the default catalog in this view.
+        </p>
+      </>
+    );
+  }
+
   return (
     <>
       <table className="station-table">
         <thead>
           <tr>
             {columns.map((col) => (
-              <th key={String(col.key)} scope="col">
-                {col.label}
+              <th
+                key={String(col.key)}
+                scope="col"
+                aria-sort={sortKey === col.key ? "ascending" : "none"}
+              >
+                <button
+                  type="button"
+                  className="sort-header"
+                  onClick={() => onSort?.(col.key)}
+                >
+                  {col.label}
+                </button>
               </th>
             ))}
           </tr>
@@ -38,6 +62,7 @@ export function DataTable<T extends { id: string }>({
           {rows.map((row) => (
             <tr
               key={row.id}
+              data-active={row.id === selectedId ? "true" : "false"}
               className={row.id === selectedId ? "row-selected" : undefined}
               onClick={() => onSelect?.(row.id)}
             >

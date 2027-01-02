@@ -13,6 +13,13 @@ export interface SolarReading {
 }
 
 export type TwilightPhase = "daylight" | "civil" | "nautical" | "astronomical" | "night";
+export type ThemeMode = "day" | "dusk" | "night";
+
+export const THEME_PALETTES: Record<ThemeMode, { horizon: string; arc: string; sun: string }> = {
+  day: { horizon: "#475569", arc: "#94a3b8", sun: "#f59e0b" },
+  dusk: { horizon: "#7c2d12", arc: "#fdba74", sun: "#ea580c" },
+  night: { horizon: "#334155", arc: "#64748b", sun: "#38bdf8" },
+};
 
 export const STATIONS: Station[] = [
   { id: "meridian", name: "Meridian Dome", lat: -32.38, lon: 20.81, tz: "UTC+2" },
@@ -53,4 +60,14 @@ export function formatCoord(value: number, pos: string, neg: string): string {
 export function formatTelemetry(station: Station, reading: SolarReading): string {
   const phase = twilightPhase(reading.elevation);
   return `${station.id}: alt=${reading.elevation.toFixed(1)}° az=${reading.azimuth.toFixed(0)}° (${phase})`;
+}
+
+export function exportStationsCsv(rows: Station[]): string {
+  const escape = (cell: string) =>
+    /["\n,]/g.test(cell) ? `"${cell.replace(/"/g, "\"\"")}"` : cell;
+  const header = "id,name,lat,lon,tz";
+  const body = rows.map(
+    (row) => `${escape(row.id)},${escape(row.name)},${row.lat},${row.lon},${escape(row.tz)}`,
+  );
+  return [header, ...body].join("\n");
 }
