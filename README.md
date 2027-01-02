@@ -12,6 +12,7 @@ Companion multi-language repository providing progressive, self-contained benchm
 | `web/solstice/astro/` | **Solar Dial Islands** multi-framework clock dial | Astro, Vue 3, Svelte 5, Markdown (YAML/TOML frontmatter), YAML |
 | `web/solstice/scss/` | **Solstice Stylesheets** preprocessor showcase | SCSS, Less, HTML5 |
 | `web/solstice/react/` | **Solstice React** solar clock & generic station table | React 19, TypeScript (`.tsx`), JavaScript (`.jsx`), JSON |
+| `data/sql/` | **Observatory Telemetry Ledger** hairy SQL schemas, CTEs & triggers | ANSI SQL, PostgreSQL, PL/pgSQL |
 
 ## Verification
 
@@ -21,6 +22,7 @@ Companion multi-language repository providing progressive, self-contained benchm
 - `web/solstice/astro/`: see `web/solstice/astro/README.md` and run `make -C web/solstice/astro verify`.
 - `web/solstice/scss/`: see `web/solstice/scss/README.md` and run `make -C web/solstice/scss verify`.
 - `web/solstice/react/`: see `web/solstice/react/README.md` and run `make -C web/solstice/react verify`.
+- `data/sql/`: see `data/sql/README.md` and run `make -C data/sql verify`.
 
 ## License
 
