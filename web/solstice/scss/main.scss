@@ -2,6 +2,7 @@
 @forward "tokens" with ($gap: 1.25rem);
 @use "tokens" as t;
 @use "mixins" as m;
+@use "themes";
 
 body {
   margin: 0;
@@ -47,4 +48,16 @@ body {
   padding: 0;
   display: grid;
   gap: t.$gap * 0.5;
+}
+
+@media print {
+  body {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    padding: 0;
+  }
+
+  .dial {
+    box-shadow: none !important;
+  }
 }

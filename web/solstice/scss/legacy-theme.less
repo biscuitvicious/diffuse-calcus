@@ -6,6 +6,9 @@
 @canvas: #f8f5ef;
 @surface: #ffffff;
 @ink: #1e293b;
+@canvas-dark: #0f172a; // Dark surface token
+@ink-dark: #f1f5f9;
+@accent-dusk: #fb923c;
 @gap: 1rem;
 
 .card-surface(@bg: @surface; @pad: @gap) {
@@ -43,5 +46,19 @@
 @media (min-width: 48rem) {
   .@{prefix}-legacy {
     padding: @gap * 2;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .@{prefix}-legacy {
+    background-color: @canvas-dark; // Automatic dark mode
+    color: @ink-dark;
+  }
+}
+
+@media print {
+  .@{prefix}-legacy {
+    background-color: #ffffff !important;
+    color: #000000 !important;
   }
 }
