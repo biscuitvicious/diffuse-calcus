@@ -4,10 +4,11 @@ Progressive PHP 8.3/8.4 benchmark exercising pure PHP classes/enums/attributes/t
 
 ## Files
 
-- `src/Station.php` — Backed `Region` enum and `readonly class Station` value model.
-- `templates/dashboard.phtml` — Hybrid HTML5/CSS/PHP observatory dashboard view.
+- `src/Station.php` — Backed `Region` enum, `Route` attribute, and `readonly class Station` value model.
+- `src/SolarCalculator.php` — Arrow functions, union types, spaceship `<=>`, `??=`, and heredoc/nowdoc helpers.
+- `templates/dashboard.phtml` — Hybrid HTML5/CSS/PHP observatory dashboard with region filter form.
 - `Makefile` — Verification (`make verify`).
 
 ## Current stage
 
-Stage 1 — PHP 8.3 `Station` model (`declare`, `namespace`, `enum`, `readonly class`, `match`, `?->`, `??`, PHPDoc) and hybrid HTML/PHP dashboard template.
+Stage 2 — PHP 8 attributes (`#[Attribute]`, `#[Route(...)]`, `#[Override]`), `#` line comments, arrow functions, union types, named arguments, `<=>`, `??=`, heredoc/nowdoc, and inline `<?= ... ?>` inside `<option>` attributes.

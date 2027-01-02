@@ -50,4 +50,12 @@ readonly class Station
         $short = $this->alias?->trim() ?? $fallback;
         return sprintf('%s (%s)', $this->name !== '' ? $this->name : $short, $this->region->value);
     }
+
+    public function formatSummary(): string
+    {
+        $status = $this->active ? 'online' : 'standby';
+        return <<<INFO
+Station {$this->code}: {$this->name} [{$status}] at {$this->elevationMeters} m
+INFO;
+    }
 }
