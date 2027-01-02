@@ -1,11 +1,12 @@
 /*
- * Observatory Telemetry Ledger — Stage 1 baseline schema.
- * Stores station metadata and timestamped optical/radio observations.
+ * Observatory Telemetry Ledger — Stage 2 schema.
+ * Adds station hierarchy, generated sky-quality column, GIN index, and rollup view.
  */
 CREATE SCHEMA IF NOT EXISTS telemetry;
 
 CREATE TABLE telemetry.stations (
     id UUID PRIMARY KEY,
+    parent_station_id UUID REFERENCES telemetry.stations (id) ON DELETE SET NULL,
     "station_code" VARCHAR(64) NOT NULL UNIQUE,
     display_name TEXT NOT NULL,
     region VARCHAR(32) NOT NULL,
@@ -29,6 +30,25 @@ CREATE TABLE telemetry.observations (
         REFERENCES telemetry.stations (id) ON DELETE CASCADE
 );
 
+ALTER TABLE telemetry.observations
+    ADD COLUMN clear_fraction NUMERIC(5, 4)
+        GENERATED ALWAYS AS (
+            COALESCE((100.0 - cloud_cover_pct) / 100.0, 0.0)
+        ) STORED;
+
 CREATE INDEX idx_obs_station_time
     ON telemetry.observations (station_id, observed_at DESC)
     WHERE seeing_arcsec IS NOT NULL;
+
+CREATE INDEX idx_obs_payload_gin
+    ON telemetry.observations USING gin (payload);
+
+CREATE MATERIALIZED VIEW telemetry.daily_station_rollup AS
+SELECT
+    station_id,
+    date_trunc('day', observed_at) AS obs_day,
+    COUNT(*) AS total_samples,
+    COUNT(*) FILTER (WHERE cloud_cover_pct <= 20) AS clear_samples,
+    ROUND(AVG(seeing_arcsec), 3) AS mean_seeing
+FROM telemetry.observations
+GROUP BY station_id, date_trunc('day', observed_at);
