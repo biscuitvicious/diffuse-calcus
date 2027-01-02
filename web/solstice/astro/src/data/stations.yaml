@@ -1,4 +1,7 @@
 # Observatory catalog for the Solar Dial Islands demo
+defaults:
+  twilight_deg: -18
+  precision: 2
 stations:
   - id: meridian
     name: Meridian
@@ -30,6 +33,14 @@ stations:
     lon: -70.40
     tz: CLT
     elevation_m: 2635
+    hemisphere: south
+    twilight_deg: -18
+  - id: siding
+    name: Siding Spring
+    lat: -31.27
+    lon: 149.06
+    tz: AEST
+    elevation_m: 1165
     hemisphere: south
     twilight_deg: -18
   - id: sutherland

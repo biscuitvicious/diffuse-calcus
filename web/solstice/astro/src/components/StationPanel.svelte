@@ -15,11 +15,17 @@
   export let selected: string = stations[0]?.id ?? "meridian";
 
   let query = "";
+  let hemisphere: "all" | "north" | "south" = "all";
   let latitude = stations[0]?.lat ?? DEFAULT_LAT;
   let disabled = false;
 
-  $: filtered = stations.filter((st) =>
-    st.name.toLowerCase().includes(query.trim().toLowerCase()),
+  $: filtered = stations.filter((st) => {
+    if (hemisphere !== "all" && st.hemisphere !== hemisphere) return false;
+    return st.name.toLowerCase().includes(query.trim().toLowerCase());
+  });
+
+  $: ephemerisPromise = Promise.resolve(
+    filtered.map((st) => ({ id: st.id, daylight: computeDaylight(st.lat) })),
   );
 
   function select(id: string) {
@@ -50,11 +56,26 @@
   <h2>Stations</h2>
   <div class="controls">
     <input type="search" placeholder="Filter stations..." bind:value={query} {disabled} />
+    <select bind:value={hemisphere} aria-label="Hemisphere">
+      <option value="all">All hemispheres</option>
+      <option value="north">North</option>
+      <option value="south">South</option>
+    </select>
     <label>
       Lat ({latitude.toFixed(1)}&deg;)
       <input type="range" min="-66" max="66" step="0.5" value={latitude} on:input={handleInput} />
     </label>
   </div>
+
+  {#await ephemerisPromise}
+    <p class="empty">Computing ephemeris&hellip;</p>
+  {:then rows}
+    {#key selected}
+      <p class="empty">{rows.length} station(s) ready &middot; active: {selected}</p>
+    {/key}
+  {:catch err}
+    <p class="empty">Error: {err.message}</p>
+  {/await}
 
   {#if filtered.length > 0}
     <ul class="station-list">
@@ -114,6 +135,11 @@
   button.active {
     border-color: #d97706;
     background-color: #fef3c7;
+  }
+
+  button:focus-visible {
+    outline: 2px solid #b45309;
+    outline-offset: 2px;
   }
 
   .meta {

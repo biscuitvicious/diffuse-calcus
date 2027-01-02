@@ -12,6 +12,8 @@ const props = withDefaults(defineProps<Props>(), {
 });
 
 const mode = ref<"noon" | "solstice">("noon");
+const showTicks = ref<boolean>(true);
+const customLat = ref<string>(String(props.latitude));
 const degreeTicks = [0, 30, 60, 90, 120, 150, 180];
 
 /**
@@ -29,8 +31,13 @@ const effectiveDoy = computed<number>(() =>
 
 const declination = computed<number>(() => solarDeclination(effectiveDoy.value));
 
+const activeLat = computed<number>(() => {
+  const parsed = Number(customLat.value);
+  return Number.isFinite(parsed) ? Math.max(-66, Math.min(66, parsed)) : props.latitude;
+});
+
 const noonElevation = computed<number>(() =>
-  Math.max(0, 90 - Math.abs(props.latitude - declination.value)),
+  Math.max(0, 90 - Math.abs(activeLat.value - declination.value)),
 );
 
 const markerStyle = computed(() => {
@@ -46,14 +53,25 @@ function setMode(next: "noon" | "solstice") {
 
 function resetDial() {
   mode.value = "noon";
+  customLat.value = String(props.latitude);
+}
+
+function nudge(delta: number) {
+  const next = Math.max(-66, Math.min(66, activeLat.value + delta));
+  customLat.value = next.toFixed(1);
 }
 </script>
 
 <template>
-  <section class="panel dial-card">
+  <section
+    class="panel dial-card"
+    tabindex="0"
+    @keydown.left="nudge(-1)"
+    @keydown.right="nudge(1)"
+  >
     <div class="dial-head">
       <h2>{{ stationName }} Solar Dial</h2>
-      <div class="modes">
+      <div class="modes no-print">
         <button type="button" :class="{ active: mode === 'noon' }" @click="setMode('noon')">
           Today
         </button>
@@ -64,24 +82,37 @@ function resetDial() {
       </div>
     </div>
 
+    <div class="dial-controls no-print">
+      <label>
+        Lat:
+        <input v-model="customLat" type="text" style="width: 5.5rem;" />
+      </label>
+      <button type="button" @click="showTicks = !showTicks">
+        {{ showTicks ? "Hide ticks" : "Show ticks" }}
+      </button>
+    </div>
+
     <p v-if="noonElevation > 0" class="readout">
       Noon elevation: <strong>{{ noonElevation.toFixed(1) }}&deg;</strong>
-      (DOY {{ effectiveDoy }})
+      (DOY {{ effectiveDoy }} &middot; {{ activeLat.toFixed(1) }}&deg;)
     </p>
     <p v-else class="readout">Polar night</p>
 
     <svg viewBox="0 0 180 100" width="100%" height="120" role="img" aria-label="Solar elevation dial">
-      <line x1="12" y1="84" x2="168" y2="84" class="horizon" />
+      <line x1="12" y1="84" x2="168" y2="84" class="horizon" style="stroke: #64748b; stroke-width: 1.5;" />
       <path d="M 24 84 A 66 60 0 0 1 156 84" class="arc" />
-      <line
-        v-for="tick in degreeTicks"
-        :key="tick"
-        class="tick"
-        :x1="90 + 60 * Math.cos((tick * Math.PI) / 180)"
-        :y1="84 - 54 * Math.sin((tick * Math.PI) / 180)"
-        :x2="90 + 68 * Math.cos((tick * Math.PI) / 180)"
-        :y2="84 - 62 * Math.sin((tick * Math.PI) / 180)"
-      />
+      <g v-show="showTicks">
+        <line
+          v-for="tick in degreeTicks"
+          :key="tick"
+          class="tick"
+          style="stroke: #94a3b8; stroke-width: 1.2;"
+          :x1="90 + 60 * Math.cos((tick * Math.PI) / 180)"
+          :y1="84 - 54 * Math.sin((tick * Math.PI) / 180)"
+          :x2="90 + 68 * Math.cos((tick * Math.PI) / 180)"
+          :y2="84 - 62 * Math.sin((tick * Math.PI) / 180)"
+        />
+      </g>
       <circle cx="118" cy="34" r="8" class="sun" :style="markerStyle" />
     </svg>
 
@@ -155,4 +186,13 @@ function resetDial() {
   font-size: 0.85rem;
   color: #64748b;
 }
+
+.dial-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
 </style>
+
+<style media="print">.no-print { display: none !important; }</style>

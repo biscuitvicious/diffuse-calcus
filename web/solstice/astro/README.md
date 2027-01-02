@@ -10,8 +10,9 @@ Combined multi-framework solar clock dial exercising Astro, Vue 3, Svelte 5, Mar
 - `src/components/StationPanel.svelte` — Svelte station selector panel.
 - `src/data/stations.yaml` — Observatory station catalog.
 - `src/content/almanac.md` — Markdown almanac note with YAML frontmatter.
+- `src/content/notes.md` — Engineering notes with TOML frontmatter and Svelte/Astro code fences.
 - `Makefile` — Verification (`make verify`).
 
 ## Current stage
 
-Stage 2 — interactive Vue directives (`@click`, `:class`, `v-for`, `#caption`), Svelte module script & control blocks (`{#if}`/`{:else if}`, `{@const}`, `{@html}`), theme tokens, and expanded YAML.
+Stage 3 — TOML frontmatter notes, async Svelte blocks (`{#await}`, `{#key}`), Vue keyboard shortcuts/`v-model`/`v-show`, JSON-LD, and print stylesheet.

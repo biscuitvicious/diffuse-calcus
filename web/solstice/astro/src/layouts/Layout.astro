@@ -76,7 +76,28 @@ const {
         border-radius: 0.5rem;
         padding: 1.25rem;
       }
+
+      @media print {
+        body {
+          background-color: #ffffff;
+          color: #000000;
+          padding: 0;
+        }
+        .panel {
+          border-color: #94a3b8;
+          break-inside: avoid;
+        }
+      }
     </style>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Solar Dial Islands",
+        "applicationCategory": "UtilityApplication",
+        "description": "Astro host composing Vue solar dial and Svelte station panel islands."
+      }
+    </script>
     <script>
       const preferred = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       document.documentElement.dataset.theme = preferred;
@@ -92,7 +113,7 @@ const {
         <slot />
       </main>
       <footer style="margin-top: 1.5rem; font-size: 0.9rem; color: var(--muted);">
-        <p style="margin: 0;">Solar Dial Islands &middot; Stage 2</p>
+        <p style="margin: 0;">Solar Dial Islands &middot; Stage 3</p>
       </footer>
     </div>
   </body>
