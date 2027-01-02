@@ -10,4 +10,4 @@ Progressive GraphQL benchmark exercising SDL schemas, multi-line block-string de
 
 ## Current stage
 
-Stage 1 — core observatory SDL schema, multi-interface types, custom scalars, enums, context-sensitive field names, and baseline query/mutation operations.
+Stage 2 — union telemetry streams, `Calibrated` interface, repeatable `@rateLimit`/`@auth` directives, `@oneOf` lookup input, `@defer`/`@stream`, inline fragments, and `Subscription` root type.
