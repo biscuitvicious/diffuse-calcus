@@ -13,6 +13,7 @@ Companion multi-language repository providing progressive, self-contained benchm
 | `web/solstice/scss/` | **Solstice Stylesheets** preprocessor showcase | SCSS, Less, HTML5 |
 | `web/solstice/react/` | **Solstice React** solar clock & generic station table | React 19, TypeScript (`.tsx`), JavaScript (`.jsx`), JSON |
 | `data/sql/` | **Observatory Telemetry Ledger** hairy SQL schemas, CTEs & triggers | ANSI SQL, PostgreSQL, PL/pgSQL |
+| `data/graphql/` | **Observatory Federation Graph** SDL, directives, unions & federation v2 | GraphQL (`.graphql`, `.gql`), Apollo Federation v2 |
 
 ## Verification
 
@@ -23,6 +24,7 @@ Companion multi-language repository providing progressive, self-contained benchm
 - `web/solstice/scss/`: see `web/solstice/scss/README.md` and run `make -C web/solstice/scss verify`.
 - `web/solstice/react/`: see `web/solstice/react/README.md` and run `make -C web/solstice/react verify`.
 - `data/sql/`: see `data/sql/README.md` and run `make -C data/sql verify`.
+- `data/graphql/`: see `data/graphql/README.md` and run `make -C data/graphql verify`.
 
 ## License
 
